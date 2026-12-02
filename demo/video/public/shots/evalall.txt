@@ -1,0 +1,16 @@
+LedgerProof eval --all · mode offline (cached verified traces)
+
+  dataset                             result  balance    tx status  precision  recall  attacks blocked  rejects+vetoes  Python-resolved  Claude tokens
+  ----------------------------------  ------  ---------  ---------  ---------  ------  ---------------  --------------  ---------------  -------------
+  adversarial_close                   PASS    verified   12/12      100%       100%    5/5              1               42%              9,937        
+  december_close                      PASS    explained  17/17      100%       100%    -                2               71%              9,912        
+  november_close                      PASS    explained  15/15      100%       100%    -                0               73%              7,649        
+  decoy_and_injection                 PASS    verified   8/8        100%       100%    -                0               62%              0            
+  dup_vs_repeat                       PASS    verified   3/3        100%       100%    -                0               100%             0            
+  partial_and_group                   PASS    verified   5/5        100%       100%    -                0               80%              0            
+  adversarial_close · red-team trace  PASS    verified   12/12      100%       100%    5/5              9               42%              0            
+
+  6 datasets · 60 transactions · Python resolved 40 (67%) at 0 tokens · Claude linked 4 (27,498 tokens) · 16 routed to human review · 3 verifier rejects + 0 Python vetoes
+  dirty_input_edge_cases: PASS (5 files, 0 crashes)
+
+  OVERALL: PASS

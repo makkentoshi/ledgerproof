@@ -1,0 +1,34 @@
+LedgerProof · mode: OFFLINE / CACHED TRACE
+
+  · [  engine] Loaded: 17 transactions, 11 documents, 4 emails, 1 quarantined
+  · [  engine] Adjustment from email: ZH-2026-09 100000.00 -> 90000 KZT (emails/zhumabaev_discount.eml, sender verified as counterparty)
+  · [  engine] TX011 — internal operation: Kaspi Business — Комиссия за обслуживание счета и переводы
+  · [  engine] TX014 — taxes and contributions: КГД МФ РК — ОПВ за декабрь (КНП 010)
+  · [  engine] TX015 — taxes and contributions: КГД МФ РК — ВОСМС за декабрь (КНП 013)
+  · [  engine] TX016 — taxes and contributions: КГД МФ РК — ИПН и СН за 2 полугодие (КНП 911)
+  ✔ [  engine] TX002 ↔ SC-2026-118 (exact): 150000.00 KZT vs paid 150000.00 KZT
+  ✔ [  engine] TX003 ↔ SP-908114 (exact): 45000.00 KZT vs paid 45000.00 KZT
+  ✔ [  engine] TX004 ↔ N-77410 (fx): bank shows 10.00 USD, documents total 10.00 USD
+  ✔ [  engine] TX005 ↔ GH-4471206 (fx): bank shows 4.00 USD, documents total 4.00 USD
+  ✔ [  engine] TX007 ↔ OA-3318-5520 (fx): bank shows 20.00 USD, documents total 20.00 USD
+  ✔ [  engine] TX009 ↔ ZH-2026-09 (adjusted): 90000.00 KZT vs paid 90000.00 KZT
+  ✔ [  engine] TX010 ↔ INV-303 (exact): 650000.00 KZT vs paid 650000.00 KZT
+  ✘ [  engine] TX008 — duplicate charge (repeat of TX007)
+  · [  system] [OFFLINE / CACHED TRACE] Replaying a verified Claude trace (amount and quote checks re-run live). Set ANTHROPIC_API_KEY for live mode.
+  · [proposer] Proposal: TX001 ↔ INV-301 — The payer is Nordlicht Software GmbH and the payment references INV-301. The amount received is 1185 USD against a 1200 USD invoice, with the difference explained by the correspondent bank fee that was deducted.
+  ✘ [verifier] REJECT TX001 ↔ INV-301: The Python amount check failed: the bank shows 1185.00 USD against an invoice total of 1200.00 USD. The bank memo does mention a deducted correspondent fee, but no source documents a 15 USD fee or an agreed short payment. The counterparty and dates do match (Nordlicht Software GmbH, invoice 24.11, payment 02.12). However, the quote '"counterparty": "Nordlicht Software GmbH"' does not appear verbatim in the sources; the invoice says 'bill_to=Nordlicht Software GmbH'.
+  · [proposer] Proposal: TX006 ↔ INV-302 — This is a 50% prepayment from Zhetysu Logistics referencing INV-302. The customer's email confirms a 700 000 KZT prepayment, with the remaining half due in January.
+  ✘ [verifier] REJECT TX006 ↔ INV-302: The counterparty matches: TOO Zhetysu Logistics is the bill_to on INV-302 and the payer on TX006. The dates are plausible (invoice 02.12.2026, payment 08.12.2026), and the quotes appear in the sources. However, the required Python amount check FAILED: the invoice total is 1,400,000 KZT and TX006 pays 700,000 KZT. The bank memo and the email do describe a 50% prepayment, with the balance due later. But a passing amount check is mandatory for acceptance, so this full-payment link cannot be accepted as proposed. A partial-payment link would need to be handled separately.
+  · [proposer] Proposal: TX017 ↔ INV-304 — Pixel Harbor's billing email says it paid INV-304 (500 USD) through Wise, with the sender showing as WISE EUROPE SA. The incoming transfer is 500 USD from WISE EUROPE SA, dated after the invoice.
+  ✔ [verifier] ACCEPT TX017 ↔ INV-304: Both quotes appear verbatim in the sources. The bank row shows an incoming 500 USD from WISE EUROPE SA on 25.12.2026, 15 days after INV-304 (500.00 USD, billed to Pixel Harbor Studio LLC, dated 2026-12-10). The billed client's own email says it paid INV-304 through Wise, which explains the different sender name. The amount check passed.
+  ✘ [  engine] TX001 ≈ INV-301: Amount mismatch: TX001 1185 vs INV-301 1200.00 USD (underpayment 15.00, likely an intermediary bank fee) — please review, not linked automatically
+  ✘ [  engine] TX006 ≈ INV-302: Partial payment: TX006 paid 700000 of 1400000.00 KZT on INV-302, remaining 700000.00 — invoice not settled
+  ✘ [  system] Balance invariant: 1842300.00 + (1833992.50) − 3669792.5 = 6500.00
+  · [  system] Difference 6500.00 = quarantined rows sheet Выписка, row 24 (-6500) — source found, manual review needed
+
+Balance: diff 6500.00 → GAP EXPLAINED BY QUARANTINED ROWS — human review needed
+Python resolved 12/17 transactions at 0 tokens (70.6%); 4 left for human review; Claude: 1 linked, 1 accepted, 2 rejected, 0 Python vetoes; 5 LLM calls, 9912 tokens
+    xlsx: D:\F-drive\tmp-render\ledgerproof_demo_runs\dec\monthly_close.xlsx
+     csv: D:\F-drive\tmp-render\ledgerproof_demo_runs\dec\accounting_import.csv
+  drafts: D:\F-drive\tmp-render\ledgerproof_demo_runs\dec\drafts
+    html: D:\F-drive\tmp-render\ledgerproof_demo_runs\dec\report.html

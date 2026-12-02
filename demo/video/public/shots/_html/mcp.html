@@ -1,0 +1,16 @@
+<!doctype html><meta charset='utf-8'><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',Inter,system-ui,sans-serif;background:#F7F8F4;color:#15201B;-webkit-font-smoothing:antialiased}
+.mono{font-family:'JetBrains Mono',Consolas,monospace}
+.bar{height:46px;display:flex;align-items:center;gap:8px;padding:0 18px;border-bottom:1px solid #E1E5DC;background:#FFFFFF}
+.dot{width:11px;height:11px;border-radius:11px;background:#D9DED3}
+.title{margin-left:12px;font-size:14px;color:#5F6B63}
+.mc{display:flex;gap:28px;padding:34px}.l,.r{flex:1;background:#fff;border:1px solid #E1E5DC;border-radius:14px;padding:22px}.h{font-size:15px;color:#7A857D;margin-bottom:14px}pre{font-size:18px;line-height:1.6}.tool{display:flex;gap:10px;align-items:baseline;padding:12px 0;border-bottom:1px solid #EEF0EA;font-family:'JetBrains Mono',Consolas,monospace}.tn{font-size:21px;font-weight:700;color:#1F7A4D}.ta{font-size:15px;color:#7A857D}</style><div class='bar'><span class='dot'></span><span class='dot'></span><span class='dot'></span><span class='title mono'>LedgerProof as an MCP server</span></div><div class='mc'><div class='l'><div class='h'>.mcp.json</div><pre class='mono'>{
+  &quot;mcpServers&quot;: {
+    &quot;ledgerproof&quot;: {
+      &quot;command&quot;: &quot;python&quot;,
+      &quot;args&quot;: [&quot;-m&quot;, &quot;ledgerproof.mcp_server&quot;]
+    }
+  }
+}
+</pre></div><div class='r'><div class='h'>tools · ledgerproof/mcp_server.py</div><div class='tool'><span class='tn'>close_month</span><span class='ta'>(folder: str = &quot;&quot;, offline: bool = False)</span></div><div class='tool'><span class='tn'>explain_transaction</span><span class='ta'>(tx_id: str)</span></div><div class='tool'><span class='tn'>list_issues</span><span class='ta'>(kind: str = &quot;&quot;)</span></div><div class='tool'><span class='tn'>list_drafts</span><span class='ta'>()</span></div><div class='h' style='margin-top:28px'>skill</div><div class='tool'><span class='tn'>/close-month</span><span class='ta'>.claude/skills/close-month</span></div></div></div>

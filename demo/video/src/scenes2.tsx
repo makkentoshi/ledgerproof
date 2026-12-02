@@ -118,7 +118,7 @@ export const Engine: React.FC = () => (
       src={shot("xlsx_reconciled")}
       screenshotWidth={2880}
       screenshotHeight={1800}
-      framesPerStop={62}
+      framesPerStop={45}
       dim={0.6}
       stops={[
         { x: 89, y: 395, width: 1700, height: 230, label: "duplicate · TX003 repeats TX002 — dispute drafted" },
@@ -272,9 +272,9 @@ export const Outputs: React.FC = () => (
       fontFamily={display}
       accent={C.accent}
       beat={13}
-      images={[shot("report_top"), shot("xlsx_summary"), shot("eml_dispute"), shot("csv_import"), shot("xlsx_audit"), shot("terminal_eval"), shot("xlsx_reconciled"), shot("eml_serikov"), shot("inv_202"), shot("report_top")]}
+      images={[shot("ui_files"), shot("xlsx_summary"), shot("eml_dispute"), shot("csv_import"), shot("xlsx_audit"), shot("ui_top_after"), shot("xlsx_reconciled"), shot("report_top"), shot("terminal_dec"), shot("ui_files")]}
     />
-    <Caption text="Ready to use: XLSX with an Evidence Audit Trail, a dispute email to the bank, accounting_import.csv, report.html." at={20} />
+    <Caption text="Real artifacts: XLSX with live formulas and an Evidence Audit Trail, an unsent dispute .eml to the bank, accounting_import.csv, report.html." at={20} />
   </AbsoluteFill>
 );
 
