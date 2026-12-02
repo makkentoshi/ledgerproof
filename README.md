@@ -2,7 +2,7 @@
 
 **Everyday track · Claude Code Build Day Astana · 2 Dec 2026 · team CLICKI** · [Русская версия](README.ru.md)
 
-![CI](https://github.com/Alem-AI-Hackathon/hack-1453c7cd-clicki/actions/workflows/ci.yml/badge.svg)
+[Last green CI run](https://github.com/Alem-AI-Hackathon/hack-1453c7cd-clicki/actions/runs/46884803564) · later runs can't start (organisers' GitHub billing), run the same checks locally: `python -m ledgerproof eval --all && python -m pytest -q`
 
 <p align="center">
   <a href="demo/ledgerproof-demo.mp4"><img src="demo/hero.png" alt="LedgerProof demo video — click to watch" width="860"></a>
