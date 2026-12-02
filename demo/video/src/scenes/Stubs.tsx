@@ -2,7 +2,7 @@ import React from "react";
 import { AbsoluteFill, Sequence, useCurrentFrame } from "remotion";
 import { SerifRise } from "@/components/remocn/serif-rise";
 import { Camera, Screen } from "../camera";
-import { AGENT, ENGINE, EVAL_ROWS, INVARIANT, TRAP } from "../data";
+import { AGENT, ENGINE, EVAL_ROWS, INVARIANT, REFUSAL, TRAP } from "../data";
 import { SHOTS } from "../shots";
 import { C, appear, lerp, mono, sans, serif } from "../theme";
 import { Caption, Card, Check, Cross, Headline, Scene, Tag } from "../ui";
@@ -124,8 +124,35 @@ export const Agent: React.FC = () => {
             ))}
           </AgentColumn>
         </div>
+        <RefusalCard delay={250} />
       </Camera>
     </Scene>
+  );
+};
+
+const RefusalCard: React.FC<{ delay: number }> = ({ delay }) => {
+  const frame = useCurrentFrame();
+  return (
+    <Card
+      style={{
+        position: "absolute",
+        left: 96,
+        right: 96,
+        top: 690,
+        padding: "20px 28px",
+        display: "flex",
+        gap: 22,
+        alignItems: "center",
+        border: `1px solid ${C.accent}`,
+        ...appear(frame, delay, 20, 16),
+      }}
+    >
+      <Tag tone="accent">not a stub</Tag>
+      <div style={{ fontSize: 22, color: C.ink }}>
+        Delete <span style={{ fontFamily: mono }}>{REFUSAL.removed}</span> and the replay refuses — the link is gone:
+        <div style={{ fontFamily: mono, fontSize: 18, color: C.soft, marginTop: 6 }}>{REFUSAL.line}</div>
+      </div>
+    </Card>
   );
 };
 
@@ -137,7 +164,7 @@ const AgentColumn: React.FC<{ title: string; sub: string; delay: number; childre
 }) => {
   const frame = useCurrentFrame();
   return (
-    <Card style={{ flex: 1, padding: "28px 32px", minHeight: 640, ...appear(frame, delay, 20, 20) }}>
+    <Card style={{ flex: 1, padding: "26px 32px", minHeight: 500, ...appear(frame, delay, 20, 20) }}>
       <div style={{ fontFamily: serif, fontSize: 46, color: C.ink }}>{title}</div>
       <div style={{ fontSize: 19, color: C.muted, marginTop: 4, marginBottom: 26 }}>{sub}</div>
       <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>{children}</div>
@@ -166,11 +193,14 @@ const Pending: React.FC<{ text: string }> = ({ text }) => (
 /* ------------------------------------------------------------------ */
 export const Invariant: React.FC = () => {
   const frame = useCurrentFrame();
-  const parts = [INVARIANT.opening, "+", `(${INVARIANT.sum})`, "−", INVARIANT.closing, "=", "0.00"];
+  const parts = [INVARIANT.opening, "+", `(${INVARIANT.sum})`, "−", INVARIANT.closing, "=", INVARIANT.diff];
   return (
-    <Scene caption="Opening + transactions − closing must be exactly 0.00, or the run fails loudly." captionAt={30}>
-      <Camera keys={[{ f: 0, scale: 0.96 }, { f: 160, scale: 1.04 }]}>
-        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingBottom: 80 }}>
+    <Scene
+      caption="The month must close to 0.00. It's off by 5 000.00 — LedgerProof traces it to the broken bank line it quarantined and flags it for review instead of hiding it."
+      captionAt={40}
+    >
+      <Camera keys={[{ f: 0, scale: 0.97 }, { f: 240, scale: 1.03 }]}>
+        <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingBottom: 90 }}>
           <div style={{ fontSize: 24, color: C.muted, marginBottom: 24, ...appear(frame, 0, 14, 8) }}>Balance invariant</div>
           <div style={{ display: "flex", gap: 22, alignItems: "baseline" }}>
             {parts.map((p, i) => (
@@ -178,7 +208,7 @@ export const Invariant: React.FC = () => {
                 key={i}
                 style={{
                   fontFamily: i % 2 === 0 ? serif : sans,
-                  fontSize: i === parts.length - 1 ? 96 : 64,
+                  fontSize: i === parts.length - 1 ? 96 : 60,
                   color: i === parts.length - 1 ? C.accent : i % 2 === 0 ? C.ink : C.muted,
                   ...appear(frame, 6 + i * 6, 16, 14),
                 }}
@@ -187,9 +217,12 @@ export const Invariant: React.FC = () => {
               </span>
             ))}
           </div>
-          <div style={{ marginTop: 34, ...appear(frame, 60, 18, 10) }}>
+          <div style={{ fontFamily: mono, fontSize: 22, color: C.soft, marginTop: 30, ...appear(frame, 70, 18, 10) }}>
+            {INVARIANT.explained}
+          </div>
+          <div style={{ marginTop: 26, ...appear(frame, 100, 18, 10) }}>
             <Tag tone="accent" style={{ fontSize: 24, padding: "8px 18px" }}>
-              diff 0.00 · VERIFIED
+              explained by quarantine · needs manual review
             </Tag>
           </div>
         </AbsoluteFill>
@@ -285,7 +318,7 @@ export const Proof: React.FC = () => {
   return (
     <Scene
       chapter="Proof · python -m ledgerproof eval"
-      caption="Scored against ground truth on every run — and it works offline, with no API key, by replaying a verified Claude trace."
+      caption="15/15 statuses, 10/10 links, every check PASS against ground truth — and it works offline, with no API key, by replaying a verified Claude trace."
       captionAt={30}
     >
       <Camera keys={[{ f: 0, x: 960, y: 540, scale: 1 }, { f: 380, x: 960, y: 540, scale: 1.03 }]}>

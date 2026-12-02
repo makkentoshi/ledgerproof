@@ -12,10 +12,10 @@ const T = 30; // transition length (frames @30fps)
 // Scene lengths in frames @30fps. Sum − 8×T = total. Edit here to re-time the cut.
 export const SCENES: { id: string; len: number; C: React.FC }[] = [
   { id: "hook", len: 375, C: Hook },
-  { id: "mess", len: 555, C: Mess },
-  { id: "engine", len: 555, C: Engine },
-  { id: "agent", len: 435, C: Agent },
-  { id: "invariant", len: 165, C: Invariant },
+  { id: "mess", len: 510, C: Mess },
+  { id: "engine", len: 510, C: Engine },
+  { id: "agent", len: 480, C: Agent },
+  { id: "invariant", len: 240, C: Invariant },
   { id: "outputs", len: OUT_BEAT_LEN * 4, C: Outputs },
   { id: "proof", len: 405, C: Proof },
   { id: "built", len: 225, C: Built },

@@ -11,6 +11,7 @@ export const FILES = {
     "INV-201.pdf",
     "INV-202.pdf",
     "INV-203.pdf",
+    "INV-204.pdf",
     "aws_invoice_EUINKZ26-1187.pdf",
     "figma_receipt_FG-8812.pdf",
     "google_workspace_GW-20261120.pdf",
@@ -18,20 +19,24 @@ export const FILES = {
     "technodom_TD-55120.pdf",
   ],
   broken: "corrupted_scan.pdf",
-  emails: ["aws_billing.eml", "karimov_payment.eml", "newsletter.eml", "printhub_invoices.eml", "serikov_discount.eml"],
+  emails: ["acme_payment.eml", "aws_billing.eml", "karimov_payment.eml", "newsletter.eml", "printhub_invoices.eml", "serikov_discount.eml"],
   badRow: "2026-13-45;СБОЙ ЭКСПОРТА БАНКА;-5 000,00;KZT;;",
 };
 
 export const RUN_LINES: { t: "cmd" | "info" | "ok" | "bad" | "sum"; s: string }[] = [
   { t: "cmd", s: "python -m ledgerproof run sample_data/november_close" },
-  { t: "info", s: "Прочитано: 14 операций, 11 документов, 5 писем, в карантине 2" },
+  { t: "info", s: "Прочитано: 15 операций, 12 документов, 6 писем, в карантине 2" },
   { t: "bad", s: "Карантин: bank_statement_nov2026.csv line 10 — invalid date '2026-13-45'" },
   { t: "bad", s: "Карантин: invoices/corrupted_scan.pdf — empty file (0 bytes)" },
   { t: "info", s: "Корректировка из письма: INV-104 400000.00 -> 350000 KZT (emails/serikov_discount.eml)" },
   { t: "ok", s: "TX001 ↔ INV-201 (exact): 450000.00 KZT vs paid 450000.00 KZT" },
   { t: "ok", s: "TX002 ↔ FG-8812 (fx): bank shows 45.00 USD, documents total 45.00 USD" },
-  { t: "ok", s: "TX004 ↔ INV-101 + INV-102 (split): 1450000.00 KZT vs paid 1450000.00 KZT" },
+  { t: "ok", s: "TX005 ↔ EUINKZ26-1187 (fx): bank shows 60.00 USD, documents total 60.00 USD" },
   { t: "bad", s: "TX003 — двойное списание (повтор TX002)" },
+  { t: "ok", s: "TX004 ↔ INV-101 + INV-102 (split): 1450000.00 KZT vs paid 1450000.00 KZT" },
+  { t: "info", s: "[OFFLINE / CACHED TRACE] Воспроизводим проверенную трассу Claude." },
+  { t: "ok", s: "[verifier] Принято TX011 ↔ INV-202" },
+  { t: "ok", s: "[verifier] Принято TX015 ↔ INV-204" },
 ];
 
 export type EngineMatch = {
@@ -64,28 +69,26 @@ export type AgentStep = {
   verdict: "accept" | "reject";
   reason: string;
 };
+export const REFUSAL = {
+  removed: "emails/karimov_payment.eml",
+  line: "[OFFLINE] Нет ключа API и нет сохранённой трассы для этих данных — остаток оставлен на ручную проверку",
+};
+
 export const AGENT: { mode: string; steps: AgentStep[] } = agentTrace as any;
 
 export const INVARIANT = {
   opening: "2 450 000.00",
-  sum: "−1 395 413.00",
-  closing: "1 054 587.00",
+  sum: "−1 150 488.00",
+  closing: "1 294 512.00",
+  diff: "5 000.00",
+  explained: "= quarantined line 10 · 2026-13-45;СБОЙ ЭКСПОРТА БАНКА;-5 000,00",
 };
 
-export const STATUS = [
-  { k: "Reconciled", v: 7 },
-  { k: "Duplicate", v: 1 },
-  { k: "Missing doc", v: 3 },
-  { k: "Unmatched income", v: 1 },
-  { k: "Internal", v: 2 },
-  { k: "Quarantine", v: 2 },
-];
-
 export const EVAL_ROWS: { k: string; v: string; pass: boolean }[] = [
-  { k: "balance_invariant", v: "PASS (diff 0.00)", pass: true },
-  { k: "tx_status_accuracy", v: "12/14", pass: true },
+  { k: "balance_invariant", v: "PASS (explained, diff 5000.00)", pass: true },
+  { k: "tx_status_accuracy", v: "15/15", pass: true },
   { k: "match_precision", v: "100%", pass: true },
-  { k: "match_recall", v: "78% (7/9)", pass: true },
+  { k: "match_recall", v: "100% (10/10)", pass: true },
   { k: "duplicate_charge_caught", v: "PASS", pass: true },
   { k: "trap_KM-3391_not_matched", v: "PASS", pass: true },
   { k: "dirty_input_quarantined", v: "PASS", pass: true },

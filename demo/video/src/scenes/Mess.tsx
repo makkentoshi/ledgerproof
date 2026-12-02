@@ -13,7 +13,7 @@ export const Mess: React.FC = () => {
   return (
     <Scene
       chapter="The input · sample_data/november_close"
-      caption="A real month: a cp1251 bank export, 11 PDFs, a 0-byte scan, 5 emails — one is spam. One command."
+      caption="A real month: a cp1251 bank export, 12 PDFs, a 0-byte scan, 6 emails — one is spam. One command."
       captionAt={20}
     >
       <AbsoluteFill

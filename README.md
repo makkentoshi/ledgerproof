@@ -44,6 +44,22 @@ python -m pytest -q                     # тесты
 в `.env` и укажите `ANTHROPIC_API_KEY` (для ключа без привязки к workspace — ещё `ANTHROPIC_WORKSPACE_ID`).
 `--offline` принудительно отключает вызовы Claude, `--record` сохраняет проверенную трассу.
 
+## Встраивание в работу: MCP-сервер для Claude Code и Claude Desktop
+
+LedgerProof — это ещё и MCP-сервер: ассистент закрывает месяц как инструмент и объясняет результат, не пересчитывая деньги сам.
+
+```bash
+# из папки проекта, с активированным .venv
+claude mcp add ledgerproof -- python -m ledgerproof.mcp_server
+```
+
+В папке проекта уже лежит `.mcp.json`, поэтому Claude Code, открытый в ней, предложит подключить сервер сам.
+Инструменты: `close_month(folder, offline)`, `explain_transaction(tx_id)`, `list_issues(kind)`, `list_drafts()`.
+Пример: «Закрой ноябрь по sample_data/november_close и объясни, почему TX011 привязан к INV-202» — ассистент вызовет
+`close_month`, затем `explain_transaction` и процитирует вердикт верификатора и письмо. Письма не отправляются:
+`list_drafts` отдаёт черновики, пользователь отправляет их сам. Вместе со skill `.claude/skills/close-month`
+это даёт сценарий «закрой месяц» прямо в Claude Code.
+
 ## Как проверить основной сценарий
 
 1. `python -m ledgerproof run` — в консоли видно каждый шаг движка, предложения Claude и решения верификатора.
