@@ -1,0 +1,15 @@
+From: Notion Labs <billing@notion.example>
+To: studio@nomad.kz
+Subject: Your Notion subscription was charged
+Date: Mon, 12 Oct 2026 08:00:00 +0000
+Message-ID: <notion-1@notion.example>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Hello,
+
+We charged your card 12 990 KZT for the Notion Plus plan.
+Receipt is not attached to this message.
+
+Notion Labs

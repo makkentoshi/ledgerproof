@@ -11,19 +11,25 @@ from .fx import load_fx_rates
 from .invoices import parse_documents
 
 
-def load_inputs(folder: Path, business_name: str = "Studio Nomad") -> Inputs:
+def load_inputs(folder: Path, business_name: str | None = None) -> Inputs:
+    """business_name=None -> inferred from the documents (the name present on every invoice/receipt)."""
     folder = Path(folder)
     quarantine: list[QuarantineItem] = []
     statement = None
     documents, emails, adjustments, fx_rates = [], [], [], {}
 
     try:
-        csvs = sorted(p for p in folder.glob("*.csv") if p.name.lower() != "fx_rates.csv")
-        if csvs:
-            statement, q = parse_statement(csvs[0])
+        cands = sorted(p for p in folder.iterdir() if p.is_file() and not p.name.startswith("~$")
+                       and ((p.suffix.lower() == ".csv" and p.name.lower() != "fx_rates.csv")
+                            or p.suffix.lower() in (".xlsx", ".xlsm")))
+        if not cands:
+            quarantine.append(QuarantineItem(str(folder.name), "folder", "no bank statement (.csv/.xlsx) found"))
+        for p in cands:
+            if statement is not None:
+                quarantine.append(QuarantineItem(p.name, "file", f"extra statement file ignored (using {statement.file})"))
+                continue
+            statement, q = parse_statement(p)
             quarantine += q
-        else:
-            quarantine.append(QuarantineItem(str(folder.name), "folder", "no bank statement CSV found"))
     except Exception as exc:  # noqa: BLE001
         quarantine.append(QuarantineItem("statement", "file", f"statement load failed: {exc}"))
     try:
@@ -32,7 +38,7 @@ def load_inputs(folder: Path, business_name: str = "Studio Nomad") -> Inputs:
     except Exception as exc:  # noqa: BLE001
         quarantine.append(QuarantineItem("invoices", "folder", f"documents load failed: {exc}"))
     try:
-        emails, adjustments, q = parse_emails(folder / "emails")
+        emails, adjustments, q = parse_emails(folder / "emails", {d.number for d in documents})
         quarantine += q
     except Exception as exc:  # noqa: BLE001
         quarantine.append(QuarantineItem("emails", "folder", f"emails load failed: {exc}"))

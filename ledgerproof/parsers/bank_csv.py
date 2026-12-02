@@ -1,27 +1,357 @@
-"""Bank statement CSV parser (RU/EN headers, cp1251/utf-8, messy amounts)."""
+"""Bank statement parser: CSV and Excel (.xlsx), RU/EN/KZ-bank headers, messy amounts.
+
+The format-independent table logic lives here (`parse_table`); `bank_xlsx.py` only turns a workbook
+into rows. Supported layouts:
+  * one signed amount column (Сумма / Сумма операции / Amount), or two columns Приход / Расход
+    (credit / debit -> signed amount, outflow negative);
+  * metadata rows above the real header (title, account, period, opening/closing balance, currency) —
+    the header row is searched in the first HEADER_SCAN_ROWS rows;
+  * optional Контрагент / БИН-ИИН / КНП / Назначение платежа columns (merged into the description so the
+    engine can see the counterparty name, document numbers and the tax code);
+  * opening/closing balance in the header area, as a table row, or in a footer.
+Anything that cannot be read goes to the quarantine list with a reason; nothing here raises on bad input.
+"""
 
 from __future__ import annotations
 
 import csv
 import re
-from decimal import Decimal
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
+from typing import Any
 
 from ..models import Evidence, QuarantineItem, Statement, Transaction
-from .common import KNOWN_CURRENCIES, parse_amount, parse_date
+from .common import KNOWN_CURRENCIES, normalize_currency, parse_amount, parse_date
+
+HEADER_SCAN_ROWS = 25
 
 ALIASES = {
-    "date": {"дата", "date", "дата операции", "transaction date"},
-    "desc": {"описание", "description", "назначение", "назначение платежа", "details"},
-    "amount": {"сумма", "amount"},
-    "cur": {"валюта", "currency"},
-    "oamount": {"сумма в валюте операции", "original amount", "orig amount"},
-    "ocur": {"валюта операции", "original currency", "orig currency"},
+    "date": {"дата", "date", "дата операции", "transaction date", "дата и время", "дата/время",
+             "дата и время операции", "дата проводки", "дата транзакции", "дата совершения операции",
+             "дата платежа", "booking date", "value date"},
+    "desc": {"описание", "description", "назначение", "назначение платежа", "details", "детали",
+             "детали операции", "описание операции", "назначение платежа/детали", "payment details",
+             "purpose", "комментарий"},
+    "amount": {"сумма", "amount", "сумма операции", "сумма транзакции", "сумма в валюте счета",
+               "сумма в тенге", "сумма платежа"},
+    "credit": {"приход", "поступление", "поступления", "кредит", "credit", "зачисление", "зачисления",
+               "сумма прихода", "сумма поступления", "по кредиту", "income", "money in"},
+    "debit": {"расход", "списание", "списания", "дебет", "debit", "сумма расхода", "сумма списания",
+              "по дебету", "expense", "money out"},
+    "cur": {"валюта", "currency", "валюта счета"},
+    "oamount": {"сумма в валюте операции", "original amount", "orig amount", "сумма в валюте",
+                "сумма в оригинальной валюте"},
+    "ocur": {"валюта операции", "original currency", "orig currency", "оригинальная валюта"},
+    "cp": {"контрагент", "получатель", "плательщик", "получатель/плательщик", "плательщик/получатель",
+           "наименование контрагента", "наименование получателя", "наименование плательщика", "counterparty",
+           "beneficiary", "отправитель"},
+    "bin": {"бин/иин контрагента", "бин/иин", "иин/бин", "бин", "иин", "бин контрагента", "иин контрагента",
+            "бин/иин получателя", "бин/иин плательщика", "бин/иин отправителя"},
+    "knp": {"кнп", "код назначения платежа", "knp"},
+    "balance": {"остаток", "остаток на счете", "баланс", "balance"},
 }
-OPENING_RE = re.compile(r"входящий\s+остаток|opening\s+balance", re.I)
-CLOSING_RE = re.compile(r"исходящий\s+остаток|closing\s+balance", re.I)
+OPENING_RE = re.compile(r"входящ\w*\s+остаток|остаток\s+на\s+начало|сальдо\s+на\s+начало|баланс\s+на\s+начало|"
+                        r"opening\s+balance|beginning\s+balance", re.I)
+CLOSING_RE = re.compile(r"исходящ\w*\s+остаток|остаток\s+на\s+конец|сальдо\s+на\s+конец|баланс\s+на\s+конец|"
+                        r"closing\s+balance|ending\s+balance", re.I)
+TOTALS_RE = re.compile(r"^\s*(итого|всего|итоги|total|totals|оборот)", re.I)
+CUR_LABEL_RE = re.compile(r"^\s*валюта(?:\s+сч[её]та)?\s*[:：]?\s*(.*)$", re.I)
+AMOUNT_AFTER_COLON = re.compile(r"[:：=]\s*([-+−–]?\s*\d[\d\s  .,]*\d|\d)")
+_DASHES = {"", "-", "—", "–", "−", "n/a", "нет"}
 
 
+# ---------------------------------------------------------------- cell helpers
+def cell_text(v: Any) -> str:
+    if v is None:
+        return ""
+    if isinstance(v, datetime):
+        return v.strftime("%d.%m.%Y %H:%M:%S") if (v.hour or v.minute or v.second) else v.strftime("%d.%m.%Y")
+    if isinstance(v, date):
+        return v.strftime("%d.%m.%Y")
+    if isinstance(v, bool):
+        return str(v)
+    if isinstance(v, float):
+        return str(int(v)) if v == int(v) else f"{v:.2f}"
+    return re.sub(r"\s+", " ", str(v).replace("﻿", "")).strip()
+
+
+def to_decimal(v: Any) -> Decimal | None:
+    """None for blank / dash cells; raises ValueError for text that is not a number."""
+    if v is None or isinstance(v, bool):
+        if isinstance(v, bool):
+            raise ValueError(f"bad amount {v!r}")
+        return None
+    if isinstance(v, Decimal):
+        return v
+    if isinstance(v, (int, float)):
+        try:
+            return Decimal(repr(v)) if isinstance(v, float) else Decimal(v)
+        except InvalidOperation as exc:
+            raise ValueError(f"bad amount {v!r}") from exc
+    if isinstance(v, (datetime, date)):
+        raise ValueError(f"bad amount {v!r}")
+    s = cell_text(v)
+    if s.lower() in _DASHES:
+        return None
+    return parse_amount(s)
+
+
+def to_date(v: Any) -> date:
+    if isinstance(v, datetime):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and 20000 < v < 80000:   # Excel serial date
+        from openpyxl.utils.datetime import from_excel
+        return from_excel(v).date()
+    return parse_date(cell_text(v))
+
+
+def _norm_key(c: Any) -> str:
+    return re.sub(r"\s+", " ", cell_text(c).lower().replace("ё", "е")).strip(" :*")
+
+
+def header_map(cells: list[Any]) -> dict[str, int]:
+    mapping: dict[str, int] = {}
+    for i, c in enumerate(cells):
+        key = _norm_key(c)
+        if not key:
+            continue
+        short = re.split(r"[,(]", key)[0].strip()     # "Приход, KZT" / "Расход (тенге)"
+        for canon, names in ALIASES.items():
+            if (key in names or short in names) and canon not in mapping:
+                mapping[canon] = i
+                break
+    return mapping
+
+
+def is_header(m: dict[str, int]) -> bool:
+    return "date" in m and ("amount" in m or "credit" in m or "debit" in m)
+
+
+def _is_blank_row(cells: list[Any]) -> bool:
+    return all(not cell_text(c).strip(" ;\t,") for c in cells)
+
+
+def _looks_like_date(v: Any) -> bool:
+    try:
+        to_date(v)
+        return not (isinstance(v, (int, float)) and not isinstance(v, bool))
+    except (ValueError, TypeError, OverflowError):
+        return False
+
+
+def _balance_value(cells: list[Any], label_idx: int, amount_idx: int | None) -> Decimal | None:
+    """Number belonging to a balance label: 'Остаток ...: 1 000,00' in the same cell, else next numeric cell."""
+    m = AMOUNT_AFTER_COLON.search(cell_text(cells[label_idx]))
+    if m:
+        try:
+            return parse_amount(m.group(1))
+        except ValueError:
+            pass
+    order = list(range(label_idx + 1, len(cells)))
+    if amount_idx is not None and amount_idx in order:
+        order.remove(amount_idx)
+        order.insert(0, amount_idx)
+    for i in order:
+        c = cells[i]
+        if _looks_like_date(c):
+            continue
+        try:
+            v = to_decimal(c)
+        except ValueError:
+            continue
+        if v is not None:
+            return v
+    return None
+
+
+def _find_balance(cells: list[Any], amount_idx: int | None) -> tuple[str, Decimal | None] | None:
+    for i, c in enumerate(cells):
+        t = cell_text(c)
+        if not t or len(t) > 100:
+            continue
+        kind = "opening" if OPENING_RE.search(t) else ("closing" if CLOSING_RE.search(t) else None)
+        if kind:
+            return kind, _balance_value(cells, i, amount_idx)
+    return None
+
+
+def _find_currency(cells: list[Any]) -> str | None:
+    for i, c in enumerate(cells):
+        m = CUR_LABEL_RE.match(cell_text(c))
+        if not m:
+            continue
+        val = m.group(1).strip()
+        if not val:
+            val = next((cell_text(x) for x in cells[i + 1:] if cell_text(x)), "")
+        cur = normalize_currency(val)
+        if cur in KNOWN_CURRENCIES:
+            return cur
+    return None
+
+
+# ---------------------------------------------------------------- table parser
+def parse_table(name: str, rows: list[tuple[str, list[Any], str | None]], lenient_footer: bool = False,
+                ) -> tuple[Statement | None, list[QuarantineItem]]:
+    """rows: (locator, cells, original_line_or_None). Never raises."""
+    q: list[QuarantineItem] = []
+    header: dict[str, int] | None = None
+    hdr_i = -1
+    for i, (_, cells, _raw) in enumerate(rows[:HEADER_SCAN_ROWS]):
+        m = header_map(cells)
+        if is_header(m):
+            header, hdr_i = m, i
+            break
+    if header is None:
+        first = next((" | ".join(cell_text(c) for c in cells if cell_text(c)) for _, cells, _r in rows
+                      if not _is_blank_row(cells)), "")
+        q.append(QuarantineItem(name, "file", "no recognizable header (need date and amount or credit/debit "
+                                f"columns in the first {HEADER_SCAN_ROWS} rows)", first[:200]))
+        return None, q
+
+    txs: list[Transaction] = []
+    opening = closing = None
+    account_cur: str | None = None
+    two_cols = "credit" in header or "debit" in header
+
+    def cell(cells: list[Any], key: str) -> Any:
+        i = header.get(key)
+        return cells[i] if i is not None and i < len(cells) else None
+
+    def canonical_raw(cells: list[Any], date_t: str, amount_t: str) -> str:
+        used = {header.get(k) for k in ("date", "amount", "credit", "debit")}
+        others = [cell_text(c) for i, c in enumerate(cells) if i not in used and cell_text(c)]
+        return "\t".join([date_t, amount_t] + others)
+
+    for hi, (loc, cells, line) in enumerate(rows):
+        if _is_blank_row(cells):
+            continue
+        if hi < hdr_i:                      # header area: balances, currency, otherwise just metadata text
+            bal = _find_balance(cells, None)
+            if bal:
+                kind, val = bal
+                if kind == "opening" and opening is None:
+                    opening = val
+                elif kind == "closing":
+                    closing = val
+                continue
+            cur = _find_currency(cells)
+            if cur:
+                account_cur = account_cur or cur
+                continue
+            if any(_looks_like_date(c) for c in cells) and any(
+                    _safe_number(c) not in (None,) for c in cells if not _looks_like_date(c)):
+                q.append(QuarantineItem(name, loc, "row before header", line or "\t".join(cell_text(c) for c in cells)))
+            continue
+        if hi == hdr_i:
+            continue
+        if is_header(header_map(cells)):    # repeated header (page break in the export)
+            continue
+
+        bal = _find_balance(cells, header.get("amount"))
+        if bal:
+            kind, val = bal
+            if val is None:
+                q.append(QuarantineItem(name, loc, f"{kind} balance row without a readable number",
+                                        line or "\t".join(cell_text(c) for c in cells)))
+                continue
+            cur_t = normalize_currency(cell_text(cell(cells, "cur")))
+            if cur_t in KNOWN_CURRENCIES and account_cur is None:
+                account_cur = cur_t
+            if kind == "opening":
+                opening = val
+            else:
+                closing = val
+            continue
+
+        non_empty = [cell_text(c) for c in cells if cell_text(c)]
+        if TOTALS_RE.match(non_empty[0]) and not _looks_like_date(cell(cells, "date")):
+            continue                        # "Итого оборотов ..." footer
+
+        date_t = cell_text(cell(cells, "date"))
+        amount_t = ""
+        try:
+            try:
+                day = to_date(cell(cells, "date"))
+            except (ValueError, TypeError, OverflowError) as exc:
+                if lenient_footer and len(non_empty) <= 2 and not any(
+                        _safe_number(cell(cells, k)) not in (None,) for k in ("amount", "credit", "debit")):
+                    continue                # free-text footer ("Сформировано ...", signature line)
+                raise ValueError(str(exc) if "invalid date" in str(exc) else f"invalid date {date_t!r}") from exc
+
+            amt_cell = cell(cells, "amount")
+            credit = debit = None
+            if two_cols:
+                credit, debit = _amount_cells(cell(cells, "credit"), cell(cells, "debit"), loc_ok=True)
+            if credit or debit:
+                if credit and debit:
+                    raise ValueError("both credit (Приход) and debit (Расход) filled in one row")
+                amount = abs(credit) if credit else -abs(debit)
+            elif "amount" in header:
+                a = to_decimal(amt_cell)
+                if a is None:
+                    raise ValueError("empty amount")
+                amount = a
+            else:
+                raise ValueError("empty or zero amount in credit/debit columns")
+            amount_t = format(amount, "f")
+
+            cur = normalize_currency(cell_text(cell(cells, "cur"))) or account_cur or "KZT"
+            if cur not in KNOWN_CURRENCIES:
+                raise ValueError(f"unknown currency code {cur!r}")
+            oa = to_decimal(cell(cells, "oamount")) if cell_text(cell(cells, "oamount")) else None
+            oc = normalize_currency(cell_text(cell(cells, "ocur")))
+            oamount: Decimal | None = None
+            ocur: str | None = None
+            if oa is not None or oc:
+                if oc and oc not in KNOWN_CURRENCIES:
+                    raise ValueError(f"unknown original currency code {oc!r}")
+                if oa:
+                    oamount, ocur = abs(oa), oc or None
+        except ValueError as exc:
+            if not amount_t:
+                try:        # best effort: keep the signed amount so the balance gap can be attributed to this row
+                    cr, db = _amount_cells(cell(cells, "credit"), cell(cells, "debit"), loc_ok=True) if two_cols else (None, None)
+                    a = abs(cr) if cr else (-abs(db) if db else (to_decimal(cell(cells, "amount")) if "amount" in header else None))
+                    amount_t = format(a, "f") if a is not None else ""
+                except ValueError:
+                    amount_t = " / ".join(cell_text(cell(cells, k)) for k in ("amount", "credit", "debit")
+                                          if cell_text(cell(cells, k)))
+            raw = line if (line is not None and not two_cols) else canonical_raw(cells, date_t, amount_t)
+            q.append(QuarantineItem(name, loc, str(exc), raw))
+            continue
+
+        purpose, cp, knp = (cell_text(cell(cells, k)) for k in ("desc", "cp", "knp"))
+        parts = [p for p in (cp if cp and cp.lower() not in purpose.lower() else "", purpose) if p]
+        desc = " — ".join(parts)
+        if knp and re.fullmatch(r"\d{3}", knp):
+            desc += f" (КНП {knp})"
+        account_cur = account_cur or cur
+        quote = line.strip() if line is not None else " | ".join(non_empty)
+        txs.append(Transaction(
+            id=f"TX{len(txs) + 1:03d}", date=day, description=desc, amount=amount, currency=cur,
+            evidence=Evidence(name, loc, quote[:300]),
+            original_amount=oamount, original_currency=ocur if oamount is not None else None))
+
+    return Statement(name, account_cur or "KZT", opening, closing, txs), q
+
+
+def _safe_number(v: Any) -> Decimal | None:
+    try:
+        return to_decimal(v)
+    except ValueError:
+        return Decimal("NaN")      # non-numeric junk still counts as "something is in the amount cell"
+
+
+def _amount_cells(credit: Any, debit: Any, loc_ok: bool) -> tuple[Decimal | None, Decimal | None]:
+    c = to_decimal(credit)
+    d = to_decimal(debit)
+    return (c or None), (d or None)
+
+
+# ---------------------------------------------------------------- CSV reader
 def _decode(data: bytes) -> str:
     for enc in ("utf-8-sig", "utf-8", "cp1251"):
         try:
@@ -36,6 +366,11 @@ def _detect_delimiter(lines: list[str]) -> str:
     counts = {d: sample.count(d) for d in (";", ",", "\t")}
     best = max(counts, key=counts.get)
     if counts[best] > 0:
+        # metadata rows above the header often have fewer separators: prefer the row that looks like a header
+        for ln in lines[:HEADER_SCAN_ROWS]:
+            for d in (";", ",", "\t"):
+                if ln.count(d) >= 2 and is_header(header_map(_split(ln, d))):
+                    return d
         return best
     try:
         return csv.Sniffer().sniff("\n".join(lines[:10])).delimiter
@@ -50,91 +385,27 @@ def _split(line: str, delim: str) -> list[str]:
         return line.split(delim)
 
 
-def _header_map(cells: list[str]) -> dict[str, int]:
-    mapping: dict[str, int] = {}
-    for i, c in enumerate(cells):
-        key = re.sub(r"\s+", " ", c.strip().lower().lstrip("﻿"))
-        for canon, names in ALIASES.items():
-            if key in names and canon not in mapping:
-                mapping[canon] = i
-    return mapping
-
-
-def parse_statement(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
-    path = Path(path)
+def parse_csv(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
     name = path.name
-    q: list[QuarantineItem] = []
     try:
         data = path.read_bytes()
     except OSError as exc:
         return None, [QuarantineItem(name, "file", f"cannot read file: {exc}")]
     if not data.strip():
         return None, [QuarantineItem(name, "file", "empty file")]
-
     lines = _decode(data).splitlines()
     delim = _detect_delimiter(lines)
-    header: dict[str, int] | None = None
-    txs: list[Transaction] = []
-    opening = closing = None
-    account_cur: str | None = None
+    rows = [(f"line {n}", _split(raw, delim), raw) for n, raw in enumerate(lines, start=1)]
+    return parse_table(name, rows)
 
-    def cell(cells: list[str], key: str) -> str:
-        i = header.get(key) if header else None
-        return cells[i].strip() if i is not None and i < len(cells) else ""
 
-    for n, raw in enumerate(lines, start=1):
-        if not raw.strip() or not raw.strip(delim + " \t"):
-            continue
-        cells = _split(raw, delim)
-        m = _header_map(cells)
-        if "date" in m and "amount" in m:
-            if header is None:
-                header = m
-            continue  # header or repeated header
-        if header is None:
-            q.append(QuarantineItem(name, f"line {n}", "row before header", raw))
-            continue
-
-        label = " ".join([cell(cells, "date"), cell(cells, "desc")])
-        is_open, is_close = bool(OPENING_RE.search(label)), bool(CLOSING_RE.search(label))
-        try:
-            if is_open or is_close:
-                value = parse_amount(cell(cells, "amount"))
-                cur = cell(cells, "cur").upper()
-                if cur and account_cur is None and cur in KNOWN_CURRENCIES:
-                    account_cur = cur
-                if is_open:
-                    opening = value
-                else:
-                    closing = value
-                continue
-
-            day = parse_date(cell(cells, "date"))
-            desc = cell(cells, "desc")
-            amount = parse_amount(cell(cells, "amount"))
-            cur = cell(cells, "cur").upper() or account_cur or "KZT"
-            if cur not in KNOWN_CURRENCIES:
-                raise ValueError(f"unknown currency code {cur!r}")
-            oa_text, oc_text = cell(cells, "oamount"), cell(cells, "ocur").upper()
-            oamount: Decimal | None = None
-            ocur: str | None = None
-            if oa_text or oc_text:
-                if oc_text and oc_text not in KNOWN_CURRENCIES:
-                    raise ValueError(f"unknown original currency code {oc_text!r}")
-                if oa_text:
-                    oamount = abs(parse_amount(oa_text))
-                    ocur = oc_text or None
-        except ValueError as exc:
-            q.append(QuarantineItem(name, f"line {n}", str(exc), raw))
-            continue
-
-        account_cur = account_cur or cur
-        txs.append(Transaction(
-            id=f"TX{len(txs) + 1:03d}", date=day, description=desc, amount=amount, currency=cur,
-            evidence=Evidence(name, f"line {n}", raw.strip()),
-            original_amount=oamount, original_currency=ocur if oamount is not None else None))
-
-    if header is None:
-        q.append(QuarantineItem(name, "file", "no recognizable header (need date and amount columns)"))
-        return None, q
-    return Statement(name, account_cur or "KZT", opening, closing, txs), q
+def parse_statement(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
+    """Parse a statement file (.csv or .xlsx). Never raises; returns (statement or None, quarantine)."""
+    path = Path(path)
+    try:
+        if path.suffix.lower() in (".xlsx", ".xlsm"):
+            from .bank_xlsx import parse_xlsx
+            return parse_xlsx(path)
+        return parse_csv(path)
+    except Exception as exc:  # noqa: BLE001 - dirty input must never crash
+        return None, [QuarantineItem(path.name, "file", f"statement parser failed: {type(exc).__name__}: {exc}"[:200])]

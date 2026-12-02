@@ -24,7 +24,7 @@ def close_month(folder: Path, offline: bool = False, record: bool = False, quiet
     e = run_deterministic(inputs)
     stage = ClaudeStage(e, folder / "cached_trace.json", force_offline=offline, record=record)
     mode = stage.run()
-    result = build_result(e, "offline" if mode.startswith("offline") or mode == "skipped" and not has_credentials() else "live")
+    result = build_result(e, "offline" if stage.offline else "live")
     if not quiet:
         for entry in result.agent_log:
             mark = {"verified": "✔", "rejected": "✘"}.get(entry.get("status"), "·")
@@ -61,8 +61,19 @@ def score(result: CloseResult, truth: dict) -> dict:
     tp = len(got & want)
     precision = tp / len(got) if got else 1.0
     recall = tp / len(want) if want else 1.0
-    dup_ok = any(i.kind == "duplicate_charge" and "TX003" in i.tx_ids for i in result.issues)
-    trap_ok = not any(m.status == "verified" and "KM-3391" in m.doc_ids for m in result.matches)
+    def base(doc_id: str) -> str:
+        return doc_id.split("#")[0]
+
+    want_issues = [i for i in truth.get("issues", []) if i["kind"] != "quarantine"]
+    found = 0
+    for wi in want_issues:
+        if any(gi.kind == wi["kind"] and set(wi.get("tx", [])) <= set(gi.tx_ids)
+               and set(wi.get("docs", [])) <= {base(d) for d in gi.doc_ids} for gi in result.issues):
+            found += 1
+    dups = [wi for wi in want_issues if wi["kind"] == "duplicate_charge"]
+    dup_ok = all(any(gi.kind == "duplicate_charge" and wi["tx"][0] in gi.tx_ids for gi in result.issues) for wi in dups)
+    unpaid = {d for wi in want_issues if wi["kind"] in ("unpaid_document", "amount_mismatch") for d in wi.get("docs", [])}
+    trap_ok = not any(m.status == "verified" and unpaid & {base(d) for d in m.doc_ids} for m in result.matches)
     quarantine_ok = len(result.inputs.quarantine) == len(truth.get("quarantine", []))
     want_explained = truth.get("diff_explained_by_quarantine", False)
     bal_ok = result.balance_state == ("explained" if want_explained else "verified")
@@ -71,8 +82,9 @@ def score(result: CloseResult, truth: dict) -> dict:
         "tx_status_accuracy": f"{status_hits}/{len(truth['tx'])}",
         "match_precision": f"{precision:.0%}",
         "match_recall": f"{recall:.0%} ({tp}/{len(want)})",
-        "duplicate_charge_caught": "PASS" if dup_ok else "FAIL",
-        "trap_KM-3391_not_matched": "PASS" if trap_ok else "FAIL",
+        "expected_issues_found": f"{found}/{len(want_issues)}",
+        "duplicate_charge_caught": ("PASS" if dup_ok else "FAIL") if dups else "n/a",
+        "unpaid_or_mismatched_never_matched": "PASS" if trap_ok else "FAIL",
         "dirty_input_quarantined": "PASS" if quarantine_ok else "FAIL",
         "missed": sorted(str(w) for w in want - got),
         "wrong": sorted(str(g) for g in got - want),

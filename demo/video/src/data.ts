@@ -52,7 +52,7 @@ export type EngineMatch = {
 
 export const ENGINE: EngineMatch[] = [
   { tx: "TX001", bank: "ТОО \"Alma Retail\" оплата по счету INV-201", amount: "+450 000.00", doc: "INV-201", kind: "exact", math: "450 000.00 = 450 000.00 KZT" },
-  { tx: "TX002", bank: "FIGMA INC SAN FRANCISCO", amount: "−22 950.00", doc: "FG-8812", kind: "fx", math: "45.00 USD × 510.00 = 22 950.00 KZT" },
+  { tx: "TX005", bank: "AWS EMEA aws.amazon.com", amount: "−30 722.40", doc: "EUINKZ26-1187", kind: "fx", math: "60.00 USD × 512.04 = 30 722.40 KZT" },
   { tx: "TX004", bank: "ТОО \"PrintHub\" оплата по счетам", amount: "−1 450 000.00", doc: "INV-101 + INV-102", kind: "split", math: "1 450 000.00 = 900 000.00 + 550 000.00" },
   { tx: "TX006", bank: "ИП Сериков А. оплата дизайн-работ", amount: "−350 000.00", doc: "INV-104", kind: "adjusted", math: "400 000.00 → 350 000.00", note: "serikov_discount.eml: «сумма по счету INV-104 снижена до 350 000 KZT»" },
   { tx: "TX003", bank: "FIGMA INC SAN FRANCISCO", amount: "−22 950.00", doc: "= TX002", kind: "duplicate", math: "same day · same merchant · same amount", flag: true },

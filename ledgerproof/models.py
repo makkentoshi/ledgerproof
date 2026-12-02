@@ -93,7 +93,7 @@ class Match:
 @dataclass
 class Issue:
     kind: Literal["duplicate_charge", "missing_document", "unpaid_document", "verifier_rejected",
-                  "quarantine", "amount_mismatch"]
+                  "quarantine", "amount_mismatch", "duplicate_document", "partial_payment"]
     tx_ids: list[str]
     doc_ids: list[str]
     message: str

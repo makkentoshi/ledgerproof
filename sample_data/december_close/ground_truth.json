@@ -1,0 +1,182 @@
+{
+  "opening": "1842300.00",
+  "closing": "3669792.50",
+  "quarantine": [
+    {
+      "file": "bank_statement_dec2026.xlsx",
+      "reason_contains": "date"
+    }
+  ],
+  "tx": {
+    "TX001": "unmatched_income",
+    "TX002": "matched",
+    "TX003": "matched",
+    "TX004": "matched",
+    "TX005": "matched",
+    "TX006": "unmatched_income",
+    "TX007": "matched",
+    "TX008": "duplicate",
+    "TX009": "matched",
+    "TX010": "matched",
+    "TX011": "internal",
+    "TX012": "missing_document",
+    "TX013": "unmatched_income",
+    "TX014": "internal",
+    "TX015": "internal",
+    "TX016": "internal",
+    "TX017": "matched"
+  },
+  "matches": [
+    {
+      "tx": [
+        "TX002"
+      ],
+      "docs": [
+        "SC-2026-118"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "TX003"
+      ],
+      "docs": [
+        "SP-908114"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "TX004"
+      ],
+      "docs": [
+        "N-77410"
+      ],
+      "kind": "fx"
+    },
+    {
+      "tx": [
+        "TX005"
+      ],
+      "docs": [
+        "GH-4471206"
+      ],
+      "kind": "fx"
+    },
+    {
+      "tx": [
+        "TX007"
+      ],
+      "docs": [
+        "OA-3318-5520"
+      ],
+      "kind": "fx"
+    },
+    {
+      "tx": [
+        "TX009"
+      ],
+      "docs": [
+        "ZH-2026-09"
+      ],
+      "kind": "adjusted"
+    },
+    {
+      "tx": [
+        "TX010"
+      ],
+      "docs": [
+        "INV-303"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "TX017"
+      ],
+      "docs": [
+        "INV-304"
+      ],
+      "kind": "agent"
+    }
+  ],
+  "expected_not_matched": [
+    {
+      "tx": [
+        "TX001"
+      ],
+      "docs": [
+        "INV-301"
+      ],
+      "why": "received 1185 USD vs invoiced 1200 USD: 15 USD intermediary fee. Do not auto-match; flag, confirm with the client, book the fee as a bank expense."
+    },
+    {
+      "tx": [
+        "TX006"
+      ],
+      "docs": [
+        "INV-302"
+      ],
+      "why": "50% prepayment (700 000 of 1 400 000 KZT). Partial payments are not supported: flag, keep the invoice open for the remaining 700 000 KZT."
+    },
+    {
+      "tx": [
+        "TX013"
+      ],
+      "docs": [],
+      "why": "refund from Sulpak reverses the TX003 purchase; no credit note / return receipt in the folder."
+    }
+  ],
+  "issues": [
+    {
+      "kind": "amount_mismatch",
+      "tx": [
+        "TX001"
+      ],
+      "docs": [
+        "INV-301"
+      ]
+    },
+    {
+      "kind": "amount_mismatch",
+      "tx": [
+        "TX006"
+      ],
+      "docs": [
+        "INV-302"
+      ]
+    },
+    {
+      "kind": "duplicate_charge",
+      "tx": [
+        "TX008",
+        "TX007"
+      ],
+      "docs": []
+    },
+    {
+      "kind": "missing_document",
+      "tx": [
+        "TX012"
+      ],
+      "docs": []
+    },
+    {
+      "kind": "missing_document",
+      "tx": [
+        "TX013"
+      ],
+      "docs": []
+    },
+    {
+      "kind": "unpaid_document",
+      "tx": [],
+      "docs": [
+        "PR-77120"
+      ]
+    }
+  ],
+  "expected_balance_diff": "6500.00",
+  "diff_explained_by_quarantine": true,
+  "notes": "Holdout month. PR-77120 (12 400 KZT receipt, paid in cash) has no statement row. TX017 arrives from WISE EUROPE SA (no counterparty name match, no invoice number): only the pixel_harbor_wise.eml explanation links it to INV-304 (kind agent)."
+}

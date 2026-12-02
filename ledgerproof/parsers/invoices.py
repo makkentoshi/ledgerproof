@@ -8,6 +8,7 @@ from pathlib import Path
 from ..models import Document, Evidence, QuarantineItem
 from .common import parse_amount, parse_date
 
+DEFAULT_BUSINESS = "Studio Nomad"
 NUM_RE = re.compile(r"^\s*(Invoice|Receipt)\s+No\s*[:#]\s*(\S+)", re.I | re.M)
 DATE_RE = re.compile(r"^\s*Date\s*:\s*(\S+)", re.I | re.M)
 VENDOR_RE = re.compile(r"^\s*Vendor\s*:\s*(.+?)\s*$", re.I | re.M)
@@ -28,12 +29,13 @@ def _read_text(path: Path) -> str:
         return data.decode("cp1251", errors="replace")
 
 
-def parse_documents(folder: Path, business_name: str = "Studio Nomad") -> tuple[list[Document], list[QuarantineItem]]:
+def parse_documents(folder: Path, business_name: str | None = None) -> tuple[list[Document], list[QuarantineItem]]:
     folder = Path(folder)
     docs: list[Document] = []
     q: list[QuarantineItem] = []
     if not folder.is_dir():
         return docs, q
+    pending: list[dict] = []
     files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in (".pdf", ".txt"))
     for p in files:
         rel = f"{folder.name}/{p.name}" if folder.name == "invoices" else p.name
@@ -66,13 +68,31 @@ def parse_documents(folder: Path, business_name: str = "Studio Nomad") -> tuple[
         except ValueError:
             day = None
         vm, bm = VENDOR_RE.search(text), BILL_RE.search(text)
-        vendor = vm.group(1) if vm else ""
-        bill = bm.group(1) if bm else ""
-        incoming = vendor.strip().casefold() == business_name.strip().casefold()
         quote = tm.group(0).strip()
         locator = "page 1" if p.suffix.lower() == ".pdf" else f"line {text[:tm.start()].count(chr(10)) + 1}"
+        pending.append(dict(number=number, kind=kind, day=day, amount=amount, cur=tm.group(2).upper(),
+                            vendor=vm.group(1) if vm else "", bill=bm.group(1) if bm else "",
+                            ev=Evidence(rel, locator, quote), rel=rel))
+    me = (business_name or _infer_business(pending)).strip().casefold()
+    for d in pending:
+        incoming = d["vendor"].strip().casefold() == me
         docs.append(Document(
-            id=number, kind=kind, vendor=vendor, number=number, date=day, amount=amount,
-            currency=tm.group(2).upper(), evidence=Evidence(rel, locator, quote), file=rel,
-            direction="in" if incoming else "out", counterparty=bill if incoming else vendor))
+            id=d["number"], kind=d["kind"], vendor=d["vendor"], number=d["number"], date=d["day"],
+            amount=d["amount"], currency=d["cur"], evidence=d["ev"], file=d["rel"],
+            direction="in" if incoming else "out", counterparty=d["bill"] if incoming else d["vendor"]))
     return docs, q
+
+
+def _infer_business(pending: list[dict]) -> str:
+    """The business is the one name present on (almost) every document, as vendor or as 'Bill to'."""
+    from collections import Counter
+    c: Counter[str] = Counter()
+    shown: dict[str, str] = {}
+    for d in pending:
+        for n in {d["vendor"].strip(), d["bill"].strip()}:
+            if n:
+                c[n.casefold()] += 1
+                shown.setdefault(n.casefold(), n)
+    if not c or c.most_common(1)[0][1] < 2:
+        return DEFAULT_BUSINESS
+    return shown[c.most_common(1)[0][0]]

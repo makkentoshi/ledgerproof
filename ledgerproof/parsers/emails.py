@@ -23,8 +23,12 @@ def _sentences(text: str) -> list[str]:
     return [re.sub(r"\s+", " ", s).strip() for s in parts if s.strip()]
 
 
-def parse_emails(folder: Path) -> tuple[list[EmailMessage], list[Adjustment], list[QuarantineItem]]:
+def parse_emails(folder: Path, known_numbers: set[str] | None = None) -> tuple[list[EmailMessage], list[Adjustment], list[QuarantineItem]]:
     folder = Path(folder)
+    known_re = None
+    nums = sorted({n for n in (known_numbers or set()) if len(re.sub(r'\W', '', n)) >= 4}, key=len, reverse=True)
+    if nums:
+        known_re = re.compile(r'(?<![\w-])(?:' + '|'.join(re.escape(n) for n in nums) + r')(?![\w-])', re.I)
     msgs: list[EmailMessage] = []
     adjs: list[Adjustment] = []
     q: list[QuarantineItem] = []
@@ -59,6 +63,8 @@ def parse_emails(folder: Path) -> tuple[list[EmailMessage], list[Adjustment], li
 
         for sent in _sentences(subject + "\n" + body):
             invs = {i.upper() for i in INV_RE.findall(sent)}
+            if known_re:
+                invs |= {i.upper() for i in known_re.findall(sent)}
             am = ADJ_RE.search(sent)
             if len(invs) != 1 or not am:
                 continue

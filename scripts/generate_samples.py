@@ -80,12 +80,13 @@ def write_statement(path: Path) -> tuple[Decimal, list[Decimal]]:
 
 
 def make_pdf(path: Path, number_label: str, number: str, day: str, vendor: str,
-             bill_to: str, total: str, cur: str, items: list[str]) -> None:
+             bill_to: str, total: str, cur: str, items: list[str],
+             created: datetime = datetime(2026, 11, 30, tzinfo=timezone.utc)) -> None:
     from fpdf import FPDF
 
     pdf = FPDF()
     try:
-        pdf.creation_date = datetime(2026, 11, 30, tzinfo=timezone.utc)
+        pdf.creation_date = created
     except Exception:
         pass
     pdf.add_page()
@@ -228,6 +229,226 @@ def write_edge_cases(root: Path) -> None:
     (root / "broken.pdf").write_bytes(bytes((i * 37 + 11) % 256 for i in range(512)))
 
 
+# ======================================================================================
+# December holdout: "Qazaq Code" (IT freelancer, sole proprietor), Kaspi-like .xlsx statement.
+# Ground truth below states what is CORRECT for a careful accountant, not what the engine does.
+# KNP codes / IIN / IBAN are illustrative sample values, not real identifiers.
+# ======================================================================================
+DEC_OPENING = Decimal("1842300.00")
+DEC_BROKEN = Decimal("-6500.00")
+DEC_FILE = "bank_statement_dec2026.xlsx"
+
+# (datetime str, counterparty, BIN/IIN, KNP, purpose, amount (+in / -out), orig amount, orig cur) or "BROKEN"
+DEC_ROWS = [
+    ("02.12.2026 09:14:05", "NORDLICHT SOFTWARE GMBH", "", "", "SWIFT transfer, payment for INV-301, correspondent bank fee deducted", "596647.50", "1185.00", "USD"),
+    ("03.12.2026 10:02:41", 'ТОО "Steppe Coworking"', "190340011223", "710", "Оплата по счету SC-2026-118 за аренду рабочих мест", "-150000.00", None, None),
+    ("03.12.2026 16:25:10", "SULPAK ALMATY", "", "", "Покупка по карте *4412, механическая клавиатура", "-45000.00", None, None),
+    ("04.12.2026 03:11:57", "NOTION LABS INC", "", "", "Оплата картой *4412 NOTION.SO SAN FRANCISCO", "-5105.00", "10.00", "USD"),
+    ("05.12.2026 04:40:12", "GITHUB INC", "", "", "Оплата картой *4412 GITHUB.COM", "-2030.00", "4.00", "USD"),
+    ("08.12.2026 11:48:30", 'ТОО "Zhetysu Logistics"', "180640005566", "710", "Предоплата 50% по счету INV-302", "700000.00", None, None),
+    ("09.12.2026 11:02:19", "OPENAI *CHATGPT SUBSCR", "", "", "Оплата картой *4412 OPENAI SAN FRANCISCO", "-10180.00", "20.00", "USD"),
+    ("09.12.2026 11:03:44", "OPENAI *CHATGPT SUBSCR", "", "", "Оплата картой *4412 OPENAI SAN FRANCISCO", "-10180.00", "20.00", "USD"),
+    ("10.12.2026 15:20:00", "ИП Жумабаев Н.", "881020300778", "710", "Оплата за дизайн иконок по счету ZH-2026-09", "-90000.00", None, None),
+    ("11.12.2026 12:05:33", 'ТОО "Altyn Orda Media"', "200940017788", "710", "Оплата по счету INV-303 за разработку API", "650000.00", None, None),
+    ("14.12.2026 00:01:00", "Kaspi Business", "", "", "Комиссия за обслуживание счета и переводы", "-3900.00", None, None),
+    ("16.12.2026 13:44:09", "CHOCOFOOD.KZ", "", "", "Оплата картой *4412 бизнес-ланч", "-18600.00", None, None),
+    "BROKEN",
+    ("18.12.2026 10:30:15", "SULPAK ALMATY", "", "", "Возврат средств на карту *4412, возврат товара", "45000.00", None, None),
+    ("22.12.2026 09:00:02", "КГД МФ РК", "", "010", "ОПВ за декабрь", "-8500.00", None, None),
+    ("22.12.2026 09:00:40", "КГД МФ РК", "", "013", "ВОСМС за декабрь", "-4760.00", None, None),
+    ("23.12.2026 09:15:21", "КГД МФ РК", "", "911", "ИПН и СН за 2 полугодие", "-61200.00", None, None),
+    ("25.12.2026 08:12:58", "WISE EUROPE SA", "", "", "Incoming transfer, reference 8841-2209", "251800.00", "500.00", "USD"),
+]
+
+DEC_DOCS = [
+    # file, label, number, date, vendor, bill_to, total, cur, items
+    ("SC-2026-118.pdf", "Invoice", "SC-2026-118", "2026-12-01", "TOO Steppe Coworking", "IP Qazaq Code", "150000.00", "KZT",
+     ["Coworking desks, December", "Meeting room 6 hours"]),
+    ("notion_receipt_N-77410.pdf", "Receipt", "N-77410", "2026-12-04", "Notion Labs, Inc.", "IP Qazaq Code", "10.00", "USD",
+     ["Notion Plus, monthly"]),
+    ("github_receipt_GH-4471206.pdf", "Receipt", "GH-4471206", "2026-12-05", "GitHub, Inc.", "IP Qazaq Code", "4.00", "USD",
+     ["GitHub Pro, monthly"]),
+    ("openai_receipt_OA-3318-5520.pdf", "Receipt", "OA-3318-5520", "2026-12-09", "OpenAI, LLC", "IP Qazaq Code", "20.00", "USD",
+     ["ChatGPT Plus, monthly"]),
+    ("ZH-2026-09.pdf", "Invoice", "ZH-2026-09", "2026-12-05", "IP Zhumabaev N.", "IP Qazaq Code", "100000.00", "KZT",
+     ["Icon set, 48 icons", "Source files"]),
+    ("sulpak_SP-908114.pdf", "Receipt", "SP-908114", "2026-12-03", "Sulpak", "IP Qazaq Code", "45000.00", "KZT",
+     ["Mechanical keyboard"]),
+    ("print_express_PR-77120.pdf", "Receipt", "PR-77120", "2026-12-15", "Almaty Print Express", "IP Qazaq Code", "12400.00", "KZT",
+     ["Printing of contracts", "Binding"]),
+    ("INV-301.pdf", "Invoice", "INV-301", "2026-11-24", "IP Qazaq Code", "Nordlicht Software GmbH", "1200.00", "USD",
+     ["Backend development, November"]),
+    ("INV-302.pdf", "Invoice", "INV-302", "2026-12-02", "IP Qazaq Code", "TOO Zhetysu Logistics", "1400000.00", "KZT",
+     ["Fleet tracking portal, full scope"]),
+    ("INV-303.pdf", "Invoice", "INV-303", "2026-12-03", "IP Qazaq Code", "TOO Altyn Orda Media", "650000.00", "KZT",
+     ["REST API development", "Documentation"]),
+    ("INV-304.pdf", "Invoice", "INV-304", "2026-12-10", "IP Qazaq Code", "Pixel Harbor Studio LLC", "500.00", "USD",
+     ["Mobile app consulting, 10 hours"]),
+]
+
+DEC_EMAILS = {
+    "zhumabaev_discount.eml": eml(
+        "Нурлан Жумабаев <zhumabaev@mail.kz>", "hello@qazaqcode.kz", "Скидка по счету ZH-2026-09", "Fri, 11 Dec 2026 09:40:00 +0500",
+        "Здравствуйте!\n\nСпасибо, что приняли работу раньше срока. Сумма по счету ZH-2026-09 снижена до 90 000 KZT.\n"
+        "Остальные условия без изменений.\n\nНурлан", "zh-1@mail.kz"),
+    "zhetysu_prepayment.eml": eml(
+        "Zhetysu Logistics Finance <fin@zhetysu-logistics.kz>", "hello@qazaqcode.kz", "Предоплата по INV-302", "Tue, 08 Dec 2026 12:10:00 +0500",
+        "Добрый день!\n\nОтправили предоплату 50% по счету INV-302, это 700 000 KZT.\n"
+        "Вторую половину оплатим после подписания акта, ориентировочно в январе.\n\nБухгалтерия Zhetysu Logistics",
+        "zhetysu-1@zhetysu-logistics.kz"),
+    "pixel_harbor_wise.eml": eml(
+        "Pixel Harbor Billing <billing@pixelharbor.studio>", "hello@qazaqcode.kz", "Payment for INV-304", "Fri, 25 Dec 2026 07:00:00 +0000",
+        "Hi,\n\nWe paid invoice INV-304 (500 USD) through Wise from our payroll entity, "
+        "so the sender will show as WISE EUROPE SA.\n\nPixel Harbor Billing", "ph-1@pixelharbor.studio"),
+    "promo.eml": eml(
+        "Tech Deals <promo@tech-deals.example>", "hello@qazaqcode.kz", "Скидки до 70% на ноутбуки!", "Mon, 14 Dec 2026 08:00:00 +0000",
+        "Только сегодня скидки до 70% на всю технику. Отписаться по ссылке.", "promo-1@tech-deals.example"),
+}
+
+
+def write_dec_fx(path: Path) -> None:
+    lines = ["date;currency;rate"]
+    d = date(2026, 12, 1)
+    while d <= date(2026, 12, 31):
+        rate = "506.00" if d.day <= 10 else ("508.50" if d.day <= 20 else "511.00")
+        lines.append(f"{d.isoformat()};USD;{rate}")
+        d += timedelta(days=1)
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def write_dec_statement(path: Path) -> Decimal:
+    import zipfile
+
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+
+    wb = Workbook()
+    wb.properties.creator = "sample"
+    wb.properties.created = wb.properties.modified = datetime(2026, 12, 31, 12, 0, 0)
+    ws = wb.active
+    ws.title = "Выписка"
+    ws.append(["ВЫПИСКА ПО СЧЁТУ (образец формата Kaspi Business, вымышленные данные)"])
+    ws.append(["Владелец счёта: ИП Qazaq Code"])
+    ws.append(["ИИН: 900101300123"])
+    ws.append(["Номер счёта: KZ00000000000000000000"])
+    ws.append(["Период: 01.12.2026 - 31.12.2026"])
+    ws.append(["Валюта счёта: KZT"])
+    ws.append(["Остаток на начало периода: 1 842 300,00"])        # value inside the label cell
+    ws.append([])
+    ws.append(["Остаток на конец периода", None, None, None, None, None, None, None])  # value filled below
+    closing_row = ws.max_row
+    ws.append([])
+    header = ["№", "Дата и время", "Контрагент", "БИН/ИИН контрагента", "КНП", "Назначение платежа",
+              "Приход", "Расход", "Валюта счета", "Сумма в валюте операции", "Валюта операции"]
+    ws.append(header)
+    for c in ws[ws.max_row]:
+        c.font = Font(bold=True)
+    total_in = total_out = Decimal("0")
+    n = 0
+    for row in DEC_ROWS:
+        n += 1
+        if row == "BROKEN":
+            ws.append([n, "32.12.2026 10:15:00", "YANDEX GO", "", "", "Оплата картой *4412 поездка (сбой экспорта)",
+                       None, float(-DEC_BROKEN), "KZT", None, None])
+            total_out += -DEC_BROKEN
+            continue
+        dt_s, cp, bin_, knp, purpose, amt, oa, oc = row
+        amount = Decimal(amt)
+        dt = datetime.strptime(dt_s, "%d.%m.%Y %H:%M:%S")
+        ws.append([n, dt, cp, bin_ or None, knp or None, purpose,
+                   float(amount) if amount > 0 else None, float(-amount) if amount < 0 else None,
+                   "KZT", float(oa) if oa else None, oc])
+        r = ws.max_row
+        ws.cell(r, 2).number_format = "DD.MM.YYYY HH:MM:SS"
+        if amount > 0:
+            total_in += amount
+        else:
+            total_out += -amount
+    valid_sum = sum((Decimal(r[5]) for r in DEC_ROWS if r != "BROKEN"), Decimal("0"))
+    closing = DEC_OPENING + valid_sum + DEC_BROKEN          # bank closing includes the broken row
+    ws.cell(closing_row, 7).value = float(closing)
+    ws.append(["Итого оборотов", None, None, None, None, None, float(total_in), float(total_out)])
+    ws.append([])
+    ws.append(["Сформировано 01.01.2027 в Kaspi Business (образец)"])
+    tmp = path.with_suffix(".tmp")
+    wb.save(str(tmp))
+    # openpyxl stamps current time into zip entries: rewrite with a fixed time so output is reproducible
+    with zipfile.ZipFile(tmp) as zin, zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            zi = zipfile.ZipInfo(info.filename, date_time=(2026, 12, 31, 12, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zout.writestr(zi, zin.read(info.filename))
+    tmp.unlink()
+    return closing
+
+
+def december_ground_truth(closing: Decimal) -> dict:
+    return {
+        "opening": str(DEC_OPENING),
+        "closing": str(closing),
+        "quarantine": [{"file": DEC_FILE, "reason_contains": "date"}],
+        "tx": {
+            "TX001": "unmatched_income",   # 1185 USD received vs 1200 USD invoiced: short by intermediary fee
+            "TX002": "matched", "TX003": "matched", "TX004": "matched", "TX005": "matched",
+            "TX006": "unmatched_income",   # 50% prepayment: invoice is only partially paid
+            "TX007": "matched", "TX008": "duplicate", "TX009": "matched", "TX010": "matched",
+            "TX011": "internal", "TX012": "missing_document",
+            "TX013": "unmatched_income",   # merchant refund: a reversal of TX003, needs the return document
+            "TX014": "internal", "TX015": "internal", "TX016": "internal",
+            "TX017": "matched",
+        },
+        "matches": [
+            {"tx": ["TX002"], "docs": ["SC-2026-118"], "kind": "exact"},
+            {"tx": ["TX003"], "docs": ["SP-908114"], "kind": "exact"},
+            {"tx": ["TX004"], "docs": ["N-77410"], "kind": "fx"},
+            {"tx": ["TX005"], "docs": ["GH-4471206"], "kind": "fx"},
+            {"tx": ["TX007"], "docs": ["OA-3318-5520"], "kind": "fx"},
+            {"tx": ["TX009"], "docs": ["ZH-2026-09"], "kind": "adjusted"},
+            {"tx": ["TX010"], "docs": ["INV-303"], "kind": "exact"},
+            {"tx": ["TX017"], "docs": ["INV-304"], "kind": "agent"},
+        ],
+        "expected_not_matched": [
+            {"tx": ["TX001"], "docs": ["INV-301"],
+             "why": "received 1185 USD vs invoiced 1200 USD: 15 USD intermediary fee. Do not auto-match; flag, "
+                    "confirm with the client, book the fee as a bank expense."},
+            {"tx": ["TX006"], "docs": ["INV-302"],
+             "why": "50% prepayment (700 000 of 1 400 000 KZT). Partial payments are not supported: flag, keep the "
+                    "invoice open for the remaining 700 000 KZT."},
+            {"tx": ["TX013"], "docs": [],
+             "why": "refund from Sulpak reverses the TX003 purchase; no credit note / return receipt in the folder."},
+        ],
+        "issues": [
+            {"kind": "amount_mismatch", "tx": ["TX001"], "docs": ["INV-301"]},
+            {"kind": "amount_mismatch", "tx": ["TX006"], "docs": ["INV-302"]},
+            {"kind": "duplicate_charge", "tx": ["TX008", "TX007"], "docs": []},
+            {"kind": "missing_document", "tx": ["TX012"], "docs": []},
+            {"kind": "missing_document", "tx": ["TX013"], "docs": []},
+            {"kind": "unpaid_document", "tx": [], "docs": ["PR-77120"]},
+        ],
+        "expected_balance_diff": str(-DEC_BROKEN),
+        "diff_explained_by_quarantine": True,
+        "notes": "Holdout month. PR-77120 (12 400 KZT receipt, paid in cash) has no statement row. "
+                 "TX017 arrives from WISE EUROPE SA (no counterparty name match, no invoice number): "
+                 "only the pixel_harbor_wise.eml explanation links it to INV-304 (kind agent).",
+    }
+
+
+def generate_december(base: Path) -> Path:
+    from datetime import timezone as tz
+    created = datetime(2026, 12, 31, tzinfo=tz.utc)
+    (base / "invoices").mkdir(parents=True, exist_ok=True)
+    (base / "emails").mkdir(parents=True, exist_ok=True)
+    closing = write_dec_statement(base / DEC_FILE)
+    for fname, label, num, day, vendor, bill, total, cur, items in DEC_DOCS:
+        make_pdf(base / "invoices" / fname, label, num, day, vendor, bill, total, cur, items, created=created)
+    for name, text in DEC_EMAILS.items():
+        (base / "emails" / name).write_text(text, encoding="utf-8", newline="\n")
+    write_dec_fx(base / "fx_rates.csv")
+    (base / "ground_truth.json").write_text(
+        json.dumps(december_ground_truth(closing), ensure_ascii=False, indent=2), encoding="utf-8")
+    return base
+
+
 def main(out_root: Path | None = None) -> Path:
     out_root = Path(out_root) if out_root else Path(__file__).resolve().parent.parent / "sample_data"
     base = out_root / "november_close"
@@ -243,6 +464,7 @@ def main(out_root: Path | None = None) -> Path:
     (base / "ground_truth.json").write_text(
         json.dumps(ground_truth(closing), ensure_ascii=False, indent=2), encoding="utf-8")
     write_edge_cases(out_root / "edge_cases")
+    generate_december(out_root / "december_close")
     return out_root
 
 

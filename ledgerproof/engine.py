@@ -33,6 +33,7 @@ _TRANSLIT = str.maketrans({
 _STOP = {"too", "tov", "ip", "inc", "llc", "ltd", "llp", "gmbh", "sarl", "corp", "co", "com", "www",
          "oplata", "oplatu", "po", "schetu", "schetam", "schet", "dogovoru", "invoice", "payment", "pay",
          "the", "and", "for", "p2p", "pos", "card", "purchase",
+         "office", "group", "trade", "service", "services", "shop", "market", "store", "company", "studio",
          "almaty", "astana", "san", "francisco", "london", "dublin"}
 
 
@@ -94,6 +95,13 @@ class Engine:
         self.st = inputs.statement
         self.cur = self.st.account_currency if self.st else "KZT"
         self.log: list[dict] = []
+        # document ids must be unique: a re-sent copy of INV-1 becomes "INV-1#2" (dedupe_documents flags it)
+        seen_ids: dict[str, int] = {}
+        for d in inputs.documents:
+            n = seen_ids.get(d.id, 0) + 1
+            seen_ids[d.id] = n
+            if n > 1:
+                d.id = f"{d.id}#{n}"
         self.matches: list[Match] = []
         self.issues: list[Issue] = []
         self.used_docs: set[str] = set()
@@ -183,8 +191,11 @@ class Engine:
         for t in self.open_txs():
             direction = "out" if t.amount < 0 else "in"
             best = None
+            # If the payment names a specific invoice, only that invoice may explain it
+            # (a second charge "по счету AP-1101" must not grab AP-1102 by vendor name).
+            named = {d.number.upper() for d in self.inp.documents if d.number and mentions_doc(t.description, d.number)}
             for d in self.docs(direction):
-                if not self.date_ok(t, d):
+                if not self.date_ok(t, d) or (named and d.number.upper() not in named):
                     continue
                 ref = mentions_doc(t.description, d.number)
                 name = names_match(t.description, d.counterparty or d.vendor)
@@ -234,7 +245,62 @@ class Engine:
                 if done:
                     break
 
+    def dedupe_documents(self) -> None:
+        """Same invoice received twice (re-sent by email, scanned again): count it once."""
+        seen: dict[tuple, Document] = {}
+        for d in self.inp.documents:
+            k = (d.direction, frozenset(name_tokens(d.vendor)), d.number.upper(), self.effective[d.id], d.currency)
+            if not d.number:
+                continue
+            if k in seen:
+                self.used_docs.add(d.id)
+                self.issues.append(Issue("duplicate_document", [], [d.id, seen[k].id],
+                                         f"Повторный документ: {d.file or d.id} — копия {seen[k].number} "
+                                         f"({d.vendor}, {self.effective[d.id]} {d.currency}), учтён один раз",
+                                         [d.evidence, seen[k].evidence], amount=self.effective[d.id]))
+                self.say("engine", f"{d.file or d.id} — копия документа {seen[k].number}, учитываем один раз")
+            else:
+                seen[k] = d
+
+    def multi_payments(self) -> None:
+        """One document paid in 2-3 instalments (prepayment + balance)."""
+        for d in list(self.docs()):
+            if d.currency != self.cur:
+                continue
+            sign = -1 if d.direction == "out" else 1
+            cands = [t for t in self.open_txs() if (t.amount < 0) == (sign < 0) and self.date_ok(t, d)
+                     and (mentions_doc(t.description, d.number) or names_match(t.description, d.counterparty or d.vendor))]
+            for k in (2, 3):
+                hit = next((c for c in combinations(cands, k)
+                            if q(sum((abs(t.amount) for t in c), Decimal("0"))) == q(self.effective[d.id])), None)
+                if hit:
+                    why = f"{' + '.join(str(abs(t.amount)) for t in hit)} = {q(self.effective[d.id])} {d.currency}"
+                    self.link(list(hit), [d], "split", f"оплата частями: {why}")
+                    self.say("engine", f"{' + '.join(t.id for t in hit)} ↔ {d.id} (оплата частями): {why}", "verified")
+                    break
+
+    def near_misses(self) -> None:
+        """Same counterparty / invoice reference but the amount is slightly off: flag, never auto-match."""
+        for t in self.open_txs():
+            direction = "out" if t.amount < 0 else "in"
+            for d in self.docs(direction):
+                if d.currency != self.cur or not self.date_ok(t, d):
+                    continue
+                if not (mentions_doc(t.description, d.number) or names_match(t.description, d.counterparty or d.vendor)):
+                    continue
+                gap = q(abs(t.amount) - self.effective[d.id])
+                if gap != 0 and abs(gap) <= self.effective[d.id] * Decimal("0.05"):
+                    kind = "недоплата" if gap < 0 else "переплата"
+                    self.issues.append(Issue("amount_mismatch", [t.id], [d.id],
+                                             f"Сумма не совпадает: {t.id} {abs(t.amount)} vs {d.id} {self.effective[d.id]} "
+                                             f"{d.currency} ({kind} {abs(gap)}) — проверьте, автоматически не связано",
+                                             [t.evidence, d.evidence], amount=abs(gap)))
+                    t.note = f"сумма отличается от {d.id} на {abs(gap)}"
+                    self.say("engine", f"{t.id} ≈ {d.id}: суммы расходятся на {abs(gap)} — не связываем, нужна проверка", "rejected")
+                    break
+
     def finalize(self) -> None:
+        self.near_misses()
         for t in self.open_txs():
             if t.amount < 0:
                 t.status = "missing_document"
@@ -299,10 +365,12 @@ def run_deterministic(inputs: Inputs) -> Engine:
     e.say("engine", f"Прочитано: {len(e.txs())} операций, {len(inputs.documents)} документов, "
                     f"{len(inputs.emails)} писем, в карантине {len(inputs.quarantine)}")
     e.apply_adjustments()
+    e.dedupe_documents()
     e.mark_internal()
     e.one_to_one()
     e.duplicates()
     e.splits()
+    e.multi_payments()
     return e
 
 

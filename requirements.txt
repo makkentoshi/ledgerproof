@@ -6,3 +6,4 @@ pytest==9.2.0
 mcp==1.30.0
 # only needed to regenerate sample_data (scripts/generate_samples.py)
 fpdf2==2.9.0
+streamlit==1.68.0

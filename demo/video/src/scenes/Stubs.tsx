@@ -90,7 +90,7 @@ export const Agent: React.FC = () => {
         keys={[
           { f: 0, x: 960, y: 540, scale: 1.0 },
           { f: 200, x: 960, y: 540, scale: 1.0 },
-          { f: 420, x: 1060, y: 540, scale: 1.04 },
+          { f: 420, x: 960, y: 560, scale: 1.03 },
         ]}
       >
         <div style={{ position: "absolute", left: 96, right: 96, top: 150, display: "flex", gap: 40 }}>

@@ -37,9 +37,21 @@ def parse_amount(text: str) -> Decimal:
     return -value if sign == "-" else value
 
 
+_TIME_TAIL = re.compile(r"[\sT]+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[+-]\d{2}:?\d{2}|Z)?$")
+_CUR_WORDS = {"ТЕНГЕ": "KZT", "ТГ": "KZT", "₸": "KZT", "KZT": "KZT", "ДОЛЛАР": "USD", "ДОЛЛ": "USD", "$": "USD",
+              "ЕВРО": "EUR", "€": "EUR", "РУБ": "RUB", "РУБЛЬ": "RUB", "₽": "RUB"}
+
+
+def normalize_currency(text: str) -> str:
+    """'kzt', 'тенге', '₸' -> 'KZT'. Unknown strings are returned upper-cased (caller validates)."""
+    s = (text or "").strip().upper().rstrip(".")
+    return _CUR_WORDS.get(s, s)
+
+
 def parse_date(text: str) -> date:
     s = (text or "").strip()
-    for fmt in ("%d.%m.%Y", "%Y-%m-%d", "%d/%m/%Y"):
+    s = _TIME_TAIL.sub("", s)          # '05.12.2026 14:32:10' / '2026-12-05T14:32' -> date part
+    for fmt in ("%d.%m.%Y", "%Y-%m-%d", "%d/%m/%Y", "%d.%m.%y"):
         try:
             return datetime.strptime(s, fmt).date()
         except ValueError:

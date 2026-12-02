@@ -1,0 +1,58 @@
+{
+  "opening": "5000000.00",
+  "closing": "3558520.00",
+  "quarantine": [],
+  "tx": {
+    "TX001": "matched",
+    "TX002": "matched",
+    "TX003": "matched",
+    "TX004": "matched",
+    "TX005": "missing_document"
+  },
+  "matches": [
+    {
+      "tx": [
+        "TX001"
+      ],
+      "docs": [
+        "NV-7781"
+      ],
+      "kind": "fx"
+    },
+    {
+      "tx": [
+        "TX002",
+        "TX004"
+      ],
+      "docs": [
+        "KS-2001"
+      ],
+      "kind": "split"
+    },
+    {
+      "tx": [
+        "TX003"
+      ],
+      "docs": [
+        "PR-301",
+        "PR-302"
+      ],
+      "kind": "split"
+    }
+  ],
+  "issues": [
+    {
+      "kind": "amount_mismatch",
+      "tx": [
+        "TX005"
+      ],
+      "docs": [
+        "PR-303"
+      ],
+      "message": "underpaid 1 000.00"
+    }
+  ],
+  "notes": "FX: 1 200.00 USD paid as 612 480,00 KZT (rate 510.40). KS-2001 paid in two parts (200 000 + 300 000). PR-301 + PR-302 paid by one 230 000 payment. PR-303 (100 000) was paid 99 000: it must NOT be matched; TX005 is recorded as missing_document (no allowed 'matched' status without a match) and an amount_mismatch issue 'underpaid 1 000.00' links TX005 to PR-303.",
+  "expected_balance_diff": "0.00",
+  "diff_explained_by_quarantine": false
+}

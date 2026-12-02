@@ -1,0 +1,50 @@
+{
+  "opening": "1000000.00",
+  "closing": "865000.00",
+  "quarantine": [],
+  "tx": {
+    "TX001": "matched",
+    "TX002": "duplicate",
+    "TX003": "matched"
+  },
+  "matches": [
+    {
+      "tx": [
+        "TX001"
+      ],
+      "docs": [
+        "AP-1101"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "TX003"
+      ],
+      "docs": [
+        "AP-1102"
+      ],
+      "kind": "exact"
+    }
+  ],
+  "issues": [
+    {
+      "kind": "duplicate_charge",
+      "tx": [
+        "TX002",
+        "TX001"
+      ],
+      "docs": []
+    },
+    {
+      "kind": "duplicate_document",
+      "tx": [],
+      "docs": [
+        "AP-1101"
+      ]
+    }
+  ],
+  "notes": "TX003 is a legitimate repeat order (new invoice AP-1102, same amount a week later) and must NOT be flagged as a duplicate. TX002 is a same-day bank double charge for AP-1101. AP-1101_copy.pdf is the same invoice re-sent (different bytes, same number/vendor/amount).",
+  "expected_balance_diff": "0.00",
+  "diff_explained_by_quarantine": false
+}
