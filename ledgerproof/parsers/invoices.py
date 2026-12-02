@@ -1,0 +1,78 @@
+"""Invoice / receipt parser for text PDFs and .txt files."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from ..models import Document, Evidence, QuarantineItem
+from .common import parse_amount, parse_date
+
+NUM_RE = re.compile(r"^\s*(Invoice|Receipt)\s+No\s*[:#]\s*(\S+)", re.I | re.M)
+DATE_RE = re.compile(r"^\s*Date\s*:\s*(\S+)", re.I | re.M)
+VENDOR_RE = re.compile(r"^\s*Vendor\s*:\s*(.+?)\s*$", re.I | re.M)
+BILL_RE = re.compile(r"^\s*Bill\s+to\s*:\s*(.+?)\s*$", re.I | re.M)
+TOTAL_RE = re.compile(r"^\s*Total\s*:\s*([-+]?[\d][\d\s.,]*?)\s*([A-Z]{3})\s*$", re.I | re.M)
+
+
+def _read_text(path: Path) -> str:
+    if path.suffix.lower() == ".pdf":
+        from pypdf import PdfReader
+
+        reader = PdfReader(str(path))
+        return "\n".join((p.extract_text() or "") for p in reader.pages)
+    data = path.read_bytes()
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1251", errors="replace")
+
+
+def parse_documents(folder: Path, business_name: str = "Studio Nomad") -> tuple[list[Document], list[QuarantineItem]]:
+    folder = Path(folder)
+    docs: list[Document] = []
+    q: list[QuarantineItem] = []
+    if not folder.is_dir():
+        return docs, q
+    files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in (".pdf", ".txt"))
+    for p in files:
+        rel = f"{folder.name}/{p.name}" if folder.name == "invoices" else p.name
+        try:
+            if p.stat().st_size == 0:
+                q.append(QuarantineItem(rel, "file", "empty file (0 bytes)"))
+                continue
+            text = _read_text(p)
+        except Exception as exc:  # noqa: BLE001 - dirty input must never crash
+            q.append(QuarantineItem(rel, "file", f"unreadable document: {type(exc).__name__}: {exc}"[:200]))
+            continue
+        if not text.strip():
+            q.append(QuarantineItem(rel, "page 1", "no extractable text"))
+            continue
+        tm = TOTAL_RE.search(text)
+        if not tm:
+            q.append(QuarantineItem(rel, "page 1", "no Total line found", text[:200]))
+            continue
+        try:
+            amount = parse_amount(tm.group(1))
+        except ValueError as exc:
+            q.append(QuarantineItem(rel, "page 1", f"bad total amount: {exc}", tm.group(0).strip()))
+            continue
+        nm = NUM_RE.search(text)
+        number = nm.group(2) if nm else p.stem
+        kind = "receipt" if nm and nm.group(1).lower() == "receipt" else "invoice"
+        dm = DATE_RE.search(text)
+        try:
+            day = parse_date(dm.group(1)) if dm else None
+        except ValueError:
+            day = None
+        vm, bm = VENDOR_RE.search(text), BILL_RE.search(text)
+        vendor = vm.group(1) if vm else ""
+        bill = bm.group(1) if bm else ""
+        incoming = vendor.strip().casefold() == business_name.strip().casefold()
+        quote = tm.group(0).strip()
+        locator = "page 1" if p.suffix.lower() == ".pdf" else f"line {text[:tm.start()].count(chr(10)) + 1}"
+        docs.append(Document(
+            id=number, kind=kind, vendor=vendor, number=number, date=day, amount=amount,
+            currency=tm.group(2).upper(), evidence=Evidence(rel, locator, quote), file=rel,
+            direction="in" if incoming else "out", counterparty=bill if incoming else vendor))
+    return docs, q

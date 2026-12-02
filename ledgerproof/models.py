@@ -1,0 +1,132 @@
+"""Shared data model. Amounts are Decimal; outflows are negative, inflows positive."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
+DocKind = Literal["invoice", "receipt", "credit_note"]
+MatchKind = Literal["exact", "split", "fx", "adjusted", "fuzzy", "agent"]
+MatchStatus = Literal["proposed", "verified", "rejected"]
+TxStatus = Literal["matched", "duplicate", "missing_document", "unmatched_income", "internal"]
+
+
+@dataclass
+class Evidence:
+    file: str            # file name relative to the input folder
+    locator: str         # "line 7", "page 1", "header Subject"
+    quote: str           # short verbatim text from the source
+
+
+@dataclass
+class Transaction:
+    id: str                      # "TX001" (stable, in statement order)
+    date: date
+    description: str             # merchant / counterparty text as in the statement
+    amount: Decimal              # account currency; negative = money out
+    currency: str                # account currency, e.g. "KZT"
+    evidence: Evidence
+    original_amount: Decimal | None = None   # if the bank shows the foreign amount
+    original_currency: str | None = None
+    status: TxStatus | None = None
+    note: str = ""
+
+
+@dataclass
+class Document:
+    id: str                      # "INV-101" or file stem
+    kind: DocKind
+    vendor: str
+    number: str
+    date: date | None
+    amount: Decimal              # total due as printed on the document (positive)
+    currency: str
+    evidence: Evidence
+    file: str = ""
+    direction: Literal["out", "in"] = "out"   # out = we pay (purchase), in = we get paid (sales invoice)
+    counterparty: str = ""                     # for sales invoices: the customer ("Bill to")
+
+
+@dataclass
+class Adjustment:
+    """An amount change agreed in email, e.g. a discount on an invoice."""
+    doc_number: str
+    new_amount: Decimal
+    currency: str
+    reason: str
+    evidence: Evidence
+
+
+@dataclass
+class EmailMessage:
+    file: str
+    sender: str
+    subject: str
+    date: date | None
+    body: str
+    attachments: list[str] = field(default_factory=list)
+
+
+@dataclass
+class QuarantineItem:
+    file: str
+    locator: str
+    reason: str
+    raw: str = ""
+
+
+@dataclass
+class Match:
+    tx_ids: list[str]
+    doc_ids: list[str]
+    kind: MatchKind
+    explanation: str
+    evidence: list[Evidence]
+    status: MatchStatus = "proposed"
+    verifier_reason: str = ""
+    fx_rate: Decimal | None = None
+    difference: Decimal = Decimal("0")   # account-currency difference explained by fees/spread
+
+
+@dataclass
+class Issue:
+    kind: Literal["duplicate_charge", "missing_document", "unpaid_document", "verifier_rejected",
+                  "quarantine", "amount_mismatch"]
+    tx_ids: list[str]
+    doc_ids: list[str]
+    message: str
+    evidence: list[Evidence] = field(default_factory=list)
+    amount: Decimal = Decimal("0")
+
+
+@dataclass
+class Statement:
+    file: str
+    account_currency: str
+    opening_balance: Decimal | None
+    closing_balance: Decimal | None
+    transactions: list[Transaction]
+
+
+@dataclass
+class Inputs:
+    statement: Statement | None
+    documents: list[Document]
+    emails: list[EmailMessage]
+    adjustments: list[Adjustment]
+    fx_rates: dict[tuple[date, str], Decimal]    # (date, "USD") -> KZT per 1 unit
+    quarantine: list[QuarantineItem]
+
+
+@dataclass
+class CloseResult:
+    inputs: Inputs
+    matches: list[Match]
+    issues: list[Issue]
+    balance_diff: Decimal
+    invariant_ok: bool
+    mode: Literal["live", "offline"]
+    agent_log: list[dict] = field(default_factory=list)   # tool-call style trace for the UI/demo
+    balance_state: str = "verified"   # verified | explained (gap = quarantined rows) | not_checkable | fail

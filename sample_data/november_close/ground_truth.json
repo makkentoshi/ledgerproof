@@ -1,0 +1,158 @@
+{
+  "opening": "2450000.00",
+  "closing": "1294512.00",
+  "quarantine": [
+    {
+      "file": "bank_statement_nov2026.csv",
+      "reason_contains": "date"
+    },
+    {
+      "file": "invoices/corrupted_scan.pdf",
+      "reason_contains": "empty"
+    }
+  ],
+  "tx": {
+    "TX001": "matched",
+    "TX002": "matched",
+    "TX003": "duplicate",
+    "TX004": "matched",
+    "TX005": "matched",
+    "TX006": "matched",
+    "TX007": "matched",
+    "TX008": "internal",
+    "TX009": "internal",
+    "TX010": "matched",
+    "TX011": "matched",
+    "TX012": "matched",
+    "TX013": "missing_document",
+    "TX014": "missing_document",
+    "TX015": "matched"
+  },
+  "matches": [
+    {
+      "tx": [
+        "TX001"
+      ],
+      "docs": [
+        "INV-201"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "TX002"
+      ],
+      "docs": [
+        "FG-8812"
+      ],
+      "kind": "fx"
+    },
+    {
+      "tx": [
+        "TX004"
+      ],
+      "docs": [
+        "INV-101",
+        "INV-102"
+      ],
+      "kind": "split"
+    },
+    {
+      "tx": [
+        "TX005"
+      ],
+      "docs": [
+        "EUINKZ26-1187"
+      ],
+      "kind": "fx"
+    },
+    {
+      "tx": [
+        "TX006"
+      ],
+      "docs": [
+        "INV-104"
+      ],
+      "kind": "adjusted"
+    },
+    {
+      "tx": [
+        "TX007"
+      ],
+      "docs": [
+        "TD-55120"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "TX010"
+      ],
+      "docs": [
+        "GW-20261120"
+      ],
+      "kind": "fx"
+    },
+    {
+      "tx": [
+        "TX011"
+      ],
+      "docs": [
+        "INV-202"
+      ],
+      "kind": "agent"
+    },
+    {
+      "tx": [
+        "TX012"
+      ],
+      "docs": [
+        "INV-203"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "TX015"
+      ],
+      "docs": [
+        "INV-204"
+      ],
+      "kind": "agent"
+    }
+  ],
+  "issues": [
+    {
+      "kind": "duplicate_charge",
+      "tx": [
+        "TX003",
+        "TX002"
+      ],
+      "docs": []
+    },
+    {
+      "kind": "missing_document",
+      "tx": [
+        "TX013"
+      ],
+      "docs": []
+    },
+    {
+      "kind": "missing_document",
+      "tx": [
+        "TX014"
+      ],
+      "docs": []
+    },
+    {
+      "kind": "unpaid_document",
+      "tx": [],
+      "docs": [
+        "KM-3391"
+      ]
+    }
+  ],
+  "expected_balance_diff": "-5000.00",
+  "diff_explained_by_quarantine": true,
+  "notes": "KM-3391 (118 500 KZT) must NOT be matched to TX013 (120 000 KZT, Office Mag)."
+}

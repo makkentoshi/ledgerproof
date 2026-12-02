@@ -1,0 +1,244 @@
+"""Claude stage: a proposer links what the deterministic engine could not; an isolated verifier
+checks each link against raw evidence. Python keeps a hard veto on amounts.
+
+Live mode needs Anthropic credentials. Without them the cached, previously verified trace for the
+same inputs is replayed (amount checks are still recomputed live).
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from .engine import Engine
+
+MODEL = "claude-opus-5-5"
+MAX_ROUNDS = 3
+
+
+class Proposal(BaseModel):
+    tx_ids: list[str] = Field(description="Bank transaction ids, usually exactly one")
+    doc_ids: list[str] = Field(description="Document ids that this transaction pays")
+    reasoning: str = Field(description="Why these belong together, in one or two sentences")
+    evidence_quotes: list[str] = Field(description="Verbatim quotes from the statement, documents or emails that support the link")
+
+
+class Proposals(BaseModel):
+    proposals: list[Proposal]
+
+
+class Verdict(BaseModel):
+    verdict: Literal["accept", "reject"]
+    reason: str
+
+
+PROPOSER_SYSTEM = """You reconcile a small business's bank statement with its invoices, receipts and emails.
+A deterministic engine has already matched everything it could. You get what is left.
+Propose a link only when the evidence shows the payment and the document belong to the same deal:
+the counterparty is the same (brand vs legal name, card descriptor, payer is a relative or colleague
+as stated in an email), dates are plausible, and the amounts can correspond.
+Do not compute money; Python checks the amounts and an independent verifier checks every link.
+Quote the exact source text you rely on. Proposing nothing is better than a wrong link."""
+
+VERIFIER_SYSTEM = """You are an independent auditor. You did not make this proposal and you cannot see why it was made.
+Accept the link only if the quoted sources prove that the bank transaction pays the listed document(s):
+same counterparty (or an explicit explanation in an email), plausible dates, and the Python amount check passed.
+Reject if any of these is missing, if the counterparty differs, or if the quotes do not appear in the sources.
+Give a short, concrete reason."""
+
+
+def has_credentials() -> bool:
+    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+
+
+def _open_state(e: Engine) -> dict:
+    txs = [{"id": t.id, "date": t.date.isoformat(), "description": t.description, "amount": str(t.amount),
+            "currency": t.currency,
+            "original": f"{t.original_amount} {t.original_currency}" if t.original_amount is not None else None}
+           for t in e.open_txs()]
+    docs = [{"id": d.id, "kind": d.kind, "direction": d.direction, "vendor": d.vendor, "counterparty": d.counterparty,
+             "date": d.date.isoformat() if d.date else None, "amount": str(e.effective[d.id]), "currency": d.currency,
+             "file": d.file or d.evidence.file}
+            for d in e.docs()]
+    emails = [{"file": m.file, "from": m.sender, "subject": m.subject, "body": m.body[:1500]} for m in e.inp.emails]
+    return {"transactions": txs, "documents": docs, "emails": emails}
+
+
+def state_key(state: dict) -> str:
+    """Hash of everything the agent could rely on: open items AND email texts. Change any evidence -> no replay."""
+    slim = {"t": [(t["id"], t["description"], t["amount"]) for t in state["transactions"]],
+            "d": [(d["id"], d["amount"], d["vendor"], d["counterparty"]) for d in state["documents"]],
+            "e": [(m["file"], m["from"], m["subject"], m["body"]) for m in state["emails"]]}
+    return hashlib.sha256(json.dumps(slim, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def _norm(s: str) -> str:
+    return " ".join((s or "").lower().split())
+
+
+def quotes_found(e: Engine, quotes: list[str]) -> tuple[bool, list[str]]:
+    """Every quote the proposer relies on must literally exist in some source (whitespace/case-insensitive)."""
+    corpus = [_norm(t.evidence.quote + " " + t.description) for t in e.txs()]
+    corpus += [_norm(f"{d.evidence.quote} {d.vendor} {d.counterparty} {d.number}") for d in e.inp.documents]
+    corpus += [_norm(f"{m.sender} {m.subject} {m.body}") for m in e.inp.emails]
+    missing = [qt for qt in quotes if qt.strip() and not any(_norm(qt) in c for c in corpus)]
+    return not missing, missing
+
+
+def _sources_for(e: Engine, p: Proposal) -> str:
+    """Raw source text the verifier may rely on (statement lines, document totals, cited emails)."""
+    lines = []
+    for t in e.txs():
+        if t.id in p.tx_ids:
+            lines.append(f"[statement {t.evidence.file} {t.evidence.locator}] {t.evidence.quote}")
+    for d in e.inp.documents:
+        if d.id in p.doc_ids:
+            lines.append(f"[document {d.evidence.file}] kind={d.kind} vendor={d.vendor} bill_to={d.counterparty} "
+                         f"date={d.date} total={e.effective[d.id]} {d.currency} | {d.evidence.quote}")
+    from .engine import name_tokens
+    keys = set(p.doc_ids)
+    toks: set[str] = set()
+    for d in e.inp.documents:
+        if d.id in p.doc_ids:
+            keys.add(d.number)
+            toks |= name_tokens(d.counterparty or d.vendor)
+    for m in e.inp.emails:
+        text = f"{m.sender} {m.subject} {m.body}"
+        if (any(qt and _norm(qt)[:40] in _norm(m.body) for qt in p.evidence_quotes)
+                or any(k and k in text for k in keys) or (toks & name_tokens(text))):
+            lines.append(f"[email {m.file}] From: {m.sender} | Subject: {m.subject}\n{m.body[:1500]}")
+    return "\n".join(lines)
+
+
+class ClaudeStage:
+    def __init__(self, e: Engine, trace_path: Path | None, force_offline: bool = False, record: bool = False):
+        self.e = e
+        self.trace_path = trace_path
+        self.offline = force_offline or not has_credentials()
+        self.record = record and not self.offline
+        self.trace: dict = {}
+        if trace_path and trace_path.exists():
+            self.trace = json.loads(trace_path.read_text(encoding="utf-8"))
+        self._client = None
+
+    @property
+    def client(self):
+        if self._client is None:
+            import anthropic
+            headers = {}
+            if os.environ.get("ANTHROPIC_WORKSPACE_ID"):  # org-level keys must name a workspace
+                headers["anthropic-workspace-id"] = os.environ["ANTHROPIC_WORKSPACE_ID"]
+            self._client = anthropic.Anthropic(default_headers=headers or None)
+        return self._client
+
+    # ----- live calls -----
+    def _propose_live(self, state: dict, feedback: list[str]) -> list[Proposal]:
+        user = "Open items (JSON):\n" + json.dumps(state, ensure_ascii=False, indent=1)
+        if feedback:
+            user += "\n\nThe verifier rejected these earlier proposals; do not repeat them unless you have new evidence:\n" + "\n".join(feedback)
+        resp = self.client.messages.parse(
+            model=MODEL, max_tokens=16000, system=PROPOSER_SYSTEM,
+            output_config={"effort": "medium"},
+            messages=[{"role": "user", "content": user}], output_format=Proposals)
+        if resp.stop_reason == "refusal" or resp.parsed_output is None:
+            return []
+        return resp.parsed_output.proposals
+
+    def _verify_live(self, p: Proposal, amount_note: str) -> Verdict:
+        user = (f"Proposed link: transactions {p.tx_ids} pay documents {p.doc_ids}.\n"
+                f"Quotes offered: {json.dumps(p.evidence_quotes, ensure_ascii=False)}\n"
+                f"Python amount check: {amount_note}\n\nSources:\n{_sources_for(self.e, p)}")
+        resp = self.client.messages.parse(
+            model=MODEL, max_tokens=8000, system=VERIFIER_SYSTEM,
+            output_config={"effort": "high"},
+            messages=[{"role": "user", "content": user}], output_format=Verdict)
+        if resp.stop_reason == "refusal" or resp.parsed_output is None:
+            return Verdict(verdict="reject", reason="verifier declined to answer")
+        return resp.parsed_output
+
+    # ----- main loop -----
+    def run(self) -> str:
+        try:
+            return self._run()
+        except Exception as ex:  # API/network/auth problems must not break the close
+            import anthropic
+            if not isinstance(ex, anthropic.APIError):
+                raise
+            msg = getattr(ex, "message", str(ex))
+            self.e.say("system", f"Claude API недоступен ({type(ex).__name__}: {msg[:160]}). "
+                                 "Переключаюсь на офлайн-трассу.", "rejected")
+            self.offline, self.record = True, False
+            return self._run()
+
+    def _run(self) -> str:
+        e = self.e
+        state = _open_state(e)
+        if not state["transactions"] or not state["documents"]:
+            e.say("system", "Для Claude не осталось открытых пар — этап пропущен")
+            return "skipped"
+        key = state_key(state)
+        cached = self.trace.get(key)
+        if self.offline:
+            if not cached:
+                e.say("system", "[OFFLINE] Нет ключа API и нет сохранённой трассы для этих данных — "
+                                "остаток оставлен на ручную проверку", "info")
+                return "offline-no-trace"
+            e.say("system", "[OFFLINE / CACHED TRACE] Воспроизводим проверенную трассу Claude. "
+                            "Задайте ANTHROPIC_API_KEY для живого режима.", "info")
+        recorded_rounds = []
+        feedback: list[str] = []
+        rounds = cached["rounds"] if self.offline else range(MAX_ROUNDS)
+        for r_i, r in enumerate(rounds, 1):
+            state = _open_state(e)
+            if not state["transactions"] or not state["documents"]:
+                break
+            if self.offline:
+                proposals = [Proposal(**p["proposal"]) for p in r]
+            else:
+                e.say("proposer", f"Раунд {r_i}: Claude ищет связи для {len(state['transactions'])} операций "
+                                  f"и {len(state['documents'])} документов")
+                proposals = self._propose_live(state, feedback)
+            if not proposals:
+                e.say("proposer", "Новых предложений нет")
+                break
+            this_round, any_accept = [], False
+            for idx, p in enumerate(proposals):
+                txs = [t for t in e.open_txs() if t.id in p.tx_ids]
+                docs = [d for d in e.docs() if d.id in p.doc_ids]
+                if len(txs) != len(p.tx_ids) or len(docs) != len(p.doc_ids):
+                    e.say("verifier", f"Отклонено {p.tx_ids}↔{p.doc_ids}: id уже занят или не существует", "rejected")
+                    continue
+                ok, why, rate, diff = e.amount_check(txs[0], docs) if len(txs) == 1 else (False, "many-to-one not supported", None, 0)
+                e.say("proposer", f"Предложение: {', '.join(p.tx_ids)} ↔ {', '.join(p.doc_ids)} — {p.reasoning}", "info")
+                if self.offline:
+                    v = Verdict(**r[idx]["verdict"])
+                else:
+                    v = self._verify_live(p, f"{'PASS' if ok else 'FAIL'}: {why}")
+                if not ok and v.verdict == "accept":
+                    v = Verdict(verdict="reject", reason=f"Python veto: суммы не сходятся ({why}). Verifier said: {v.reason}")
+                found, missing = quotes_found(e, p.evidence_quotes)
+                if not found and v.verdict == "accept":
+                    v = Verdict(verdict="reject", reason=f"Python veto: цитаты не найдены в исходниках: {missing[:2]}")
+                this_round.append({"proposal": p.model_dump(), "verdict": v.model_dump()})
+                if v.verdict == "accept":
+                    m = e.link(txs, docs, "agent", f"{p.reasoning} | {why}", rate, diff)
+                    m.verifier_reason = v.reason
+                    e.say("verifier", f"Принято {', '.join(p.tx_ids)} ↔ {', '.join(p.doc_ids)}: {v.reason}", "verified")
+                    any_accept = True
+                else:
+                    m = e.link(txs, docs, "agent", p.reasoning, rate, diff, status="rejected")
+                    m.verifier_reason = v.reason
+                    feedback.append(f"{p.tx_ids}↔{p.doc_ids}: {v.reason}")
+                    e.say("verifier", f"Отклонено {', '.join(p.tx_ids)} ↔ {', '.join(p.doc_ids)}: {v.reason}", "rejected")
+            recorded_rounds.append(this_round)
+            # keep going: rejected links become feedback for the next round (loop ends on no new proposals / MAX_ROUNDS)
+        if self.record and self.trace_path:
+            self.trace[key] = {"model": MODEL, "rounds": recorded_rounds}
+            self.trace_path.write_text(json.dumps(self.trace, ensure_ascii=False, indent=1), encoding="utf-8")
+            e.say("system", f"Трасса сохранена: {self.trace_path.name}")
+        return "offline-replay" if self.offline else "live"
