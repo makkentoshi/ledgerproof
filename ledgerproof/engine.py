@@ -178,7 +178,9 @@ class Engine:
 
     def mark_internal(self) -> None:
         for t in self.open_txs():
-            if is_internal(t):
+            # bank-fee wording also appears inside SWIFT income narratives ("correspondent bank fee deducted"):
+            # only money going out can be an internal fee / own transfer
+            if t.amount < 0 and is_internal(t):
                 t.status = "internal"
                 t.note = "банковская комиссия / перевод между своими счетами — документ не нужен"
                 self.say("engine", f"{t.id} — внутренняя операция: {t.description}")
@@ -284,20 +286,35 @@ class Engine:
         for t in self.open_txs():
             direction = "out" if t.amount < 0 else "in"
             for d in self.docs(direction):
-                if d.currency != self.cur or not self.date_ok(t, d):
+                if not self.date_ok(t, d):
                     continue
-                if not (mentions_doc(t.description, d.number) or names_match(t.description, d.counterparty or d.vendor)):
+                named = mentions_doc(t.description, d.number)
+                if not (named or names_match(t.description, d.counterparty or d.vendor)):
                     continue
-                gap = q(abs(t.amount) - self.effective[d.id])
-                if gap != 0 and abs(gap) <= self.effective[d.id] * Decimal("0.05"):
+                if d.currency == self.cur:
+                    paid = abs(t.amount)
+                elif t.original_currency == d.currency and t.original_amount is not None:
+                    paid = abs(t.original_amount)       # compare in the invoice currency (e.g. SWIFT fee deducted)
+                else:
+                    continue
+                due = self.effective[d.id]
+                gap = q(paid - due)
+                if gap == 0:
+                    continue
+                if abs(gap) <= due * Decimal("0.05"):
                     kind = "недоплата" if gap < 0 else "переплата"
-                    self.issues.append(Issue("amount_mismatch", [t.id], [d.id],
-                                             f"Сумма не совпадает: {t.id} {abs(t.amount)} vs {d.id} {self.effective[d.id]} "
-                                             f"{d.currency} ({kind} {abs(gap)}) — проверьте, автоматически не связано",
-                                             [t.evidence, d.evidence], amount=abs(gap)))
-                    t.note = f"сумма отличается от {d.id} на {abs(gap)}"
-                    self.say("engine", f"{t.id} ≈ {d.id}: суммы расходятся на {abs(gap)} — не связываем, нужна проверка", "rejected")
-                    break
+                    msg = (f"Сумма не совпадает: {t.id} {paid} vs {d.id} {due} {d.currency} ({kind} {abs(gap)}"
+                           f"{', вероятно комиссия банка-посредника' if d.currency != self.cur and gap < 0 else ''}) "
+                           "— проверьте, автоматически не связано")
+                elif gap < 0 and named:
+                    msg = (f"Частичная оплата: {t.id} оплатил {paid} из {due} {d.currency} по {d.id}, "
+                           f"остаток {abs(gap)} — счёт не закрыт")
+                else:
+                    continue
+                self.issues.append(Issue("amount_mismatch", [t.id], [d.id], msg, [t.evidence, d.evidence], amount=abs(gap)))
+                t.note = msg
+                self.say("engine", f"{t.id} ≈ {d.id}: {msg}", "rejected")
+                break
 
     def finalize(self) -> None:
         self.near_misses()
