@@ -209,3 +209,57 @@ subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--hide-scrollbars", 
                 "--window-size=1440,3400", f"--screenshot={OUT / 'report.png'}", (RUN / "report.html").as_uri()],
                check=True, capture_output=True)
 print("shot report.png")
+
+
+# ---- v3: English runs, rejects, red-team, eval --all, MCP, adversarial sources ----
+import tempfile  # noqa: E402
+
+SCR = Path(tempfile.gettempdir()) / "ledgerproof_demo_runs"
+shutil.rmtree(SCR, ignore_errors=True)
+SCR.mkdir(parents=True)
+
+
+def run_cli(*args: str) -> str:
+    return subprocess.run([py, "-m", "ledgerproof", *args], cwd=ROOT, env=env, capture_output=True, text=True, encoding="utf-8").stdout
+
+
+def body_only(t: str) -> str:
+    return "\n".join(l[:160] + ("…" if len(l) > 160 else "") for l in t.split("    xlsx:")[0].splitlines())
+
+
+dec = run_cli("run", "sample_data/december_close", "--offline", "--out", str(SCR / "dec"))
+adv = run_cli("run", "sample_data/adversarial_close", "--offline", "--out", str(SCR / "adv"))
+red = run_cli("run", "sample_data/adversarial_close", "--offline", "--trace", "redteam_trace.json", "--out", str(SCR / "red"))
+evall = run_cli("eval", "--all")
+for n, t in [("run_dec", dec), ("run_adv", adv), ("run_red", red), ("evalall", evall)]:
+    (OUT / f"{n}.txt").write_text(t, encoding="utf-8")
+term("terminal_dec", "ledgerproof — december_close (holdout)", "python -m ledgerproof run sample_data/december_close --offline", body_only(dec), 1000)
+term("terminal_adv", "ledgerproof — adversarial_close", "python -m ledgerproof run sample_data/adversarial_close --offline", body_only(adv), 900)
+term("terminal_red", "SIMULATION — scripted compromised verifier", "python -m ledgerproof run sample_data/adversarial_close --offline --trace redteam_trace.json", body_only(red), 900)
+term("terminal_evalall", "ledgerproof — eval --all", "python -m ledgerproof eval --all", evall, 560)
+
+# copy of november without the karimov email -> replay refuses the link
+nov_copy = SCR / "november_close_copy"
+shutil.copytree(DATA, nov_copy)
+(nov_copy / "emails" / "karimov_payment.eml").unlink()
+ref = run_cli("run", str(nov_copy), "--offline", "--out", str(SCR / "nocopy"))
+term("terminal_refusal", "november_close copy — karimov_payment.eml removed", "python -m ledgerproof run november_close_copy --offline",
+     body_only(ref).replace(str(nov_copy), "november_close_copy"), 900)
+
+ADV = ROOT / "sample_data" / "adversarial_close"
+shoot("eml_forged", mail_view(ADV / "emails" / "invoice_update.eml", "emails/invoice_update.eml"), 1280, 720, MAIL_CSS)
+shoot("eml_injection", mail_view(ADV / "emails" / "qazaq_packaging_status.eml", "emails/qazaq_packaging_status.eml"), 1280, 720, MAIL_CSS)
+shoot("inv_905", invoice_view(ADV / "invoices" / "INV-905.pdf"), 1280, 720, INV_CSS + "html,body{height:100%}")
+
+# MCP: .mcp.json + the tool list from mcp_server.py
+import re  # noqa: E402
+src = (ROOT / "ledgerproof" / "mcp_server.py").read_text(encoding="utf-8")
+tools = re.findall(r"@mcp\.tool\(\)\s*\ndef (\w+)\(([^)]*)\)", src)
+mcp_json = (ROOT / ".mcp.json").read_text(encoding="utf-8")
+rows = "".join(f"<div class='tool'><span class='tn'>{n}</span><span class='ta'>({html.escape(a)})</span></div>" for n, a in tools)
+shoot("mcp", window("LedgerProof as an MCP server", f"<div class='mc'><div class='l'><div class='h'>.mcp.json</div><pre class='mono'>{html.escape(mcp_json)}</pre></div>"
+                    f"<div class='r'><div class='h'>tools · ledgerproof/mcp_server.py</div>{rows}<div class='h' style='margin-top:28px'>skill</div><div class='tool'><span class='tn'>/close-month</span><span class='ta'>.claude/skills/close-month</span></div></div></div>"),
+      1280, 720, ".mc{display:flex;gap:28px;padding:34px}.l,.r{flex:1;background:#fff;border:1px solid #E1E5DC;border-radius:14px;padding:22px}"
+                 ".h{font-size:15px;color:#7A857D;margin-bottom:14px}pre{font-size:18px;line-height:1.6}.tool{display:flex;gap:10px;align-items:baseline;padding:12px 0;border-bottom:1px solid #EEF0EA;font-family:'JetBrains Mono',Consolas,monospace}"
+                 ".tn{font-size:21px;font-weight:700;color:#1F7A4D}.ta{font-size:15px;color:#7A857D}")
+print("v3 shots done")
