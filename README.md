@@ -24,6 +24,10 @@ emails (`.eml`) — and one command reconciles the month, flags duplicate charge
 balance to `0.00`, and writes the files you actually send: an Excel close with live formulas, an accounting import
 CSV, unsent dispute / document-request email drafts, and an HTML report.
 
+> **Product page:** [ledgerproof.clicki.workers.dev](https://ledgerproof.clicki.workers.dev/) — a static page with an
+> animated walkthrough of the November sample. It has no upload and sends nothing anywhere; real closes run locally
+> with the 3 commands below (no API key needed).
+
 ## Quickstart (3 commands, no API key needed)
 
 ```bash
