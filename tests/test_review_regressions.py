@@ -37,3 +37,30 @@ def test_empty_trace_file_does_not_crash(tmp_path):
     (tmp_path / "cached_trace.json").write_text("{not json", encoding="utf-8")
     res = close_month(tmp_path, offline=True, quiet=True)
     assert res.inputs.statement.transactions[0].status == "missing_document"
+
+
+def test_common_invoice_layout_matches(tmp_path):
+    """Judge probe: 'INVOICE INV-77 / Supplier: ACME LLC / Total: 12500.00 KZT' must match the bank line."""
+    from fpdf import FPDF
+    (tmp_path / "bank.csv").write_text("Date,Description,Amount,Currency\n"
+                                       "2026-11-03,ACME LLC invoice INV-77,-12500.00,KZT\n"
+                                       "2026-11-05,Coffee,-900.00,KZT\n", encoding="utf-8")
+    (tmp_path / "invoices").mkdir()
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.set_font("Helvetica", size=12)
+    for line in ("INVOICE INV-77", "Supplier: ACME LLC", "Date: 2026-11-01", "Total: 12500.00 KZT"):
+        pdf.cell(0, 10, line, new_x="LMARGIN", new_y="NEXT")
+    pdf.output(str(tmp_path / "invoices" / "inv77.pdf"))
+    res = close_month(tmp_path, offline=True, quiet=True)
+    tx = {t.id: t for t in res.inputs.statement.transactions}
+    assert tx["TX001"].status == "matched"
+    assert res.inputs.documents[0].vendor == "ACME LLC" and res.inputs.documents[0].number == "INV-77"
+
+
+def test_russian_invoice_layout_and_tenge_symbol(tmp_path):
+    from ledgerproof.parsers import invoices
+    t = "Счет на оплату № 45\nПоставщик: ТОО Альфа\nПокупатель: ИП Иванов\nДата: 01.11.2026\nИтого к оплате: 12 500,00 ₸"
+    assert invoices.TOTAL_ALT_RE.search(t).group(1).strip() == "12 500,00"
+    assert invoices.NUM_ALT_RE.search(t).group(2) == "45"
+    assert invoices.VENDOR_RE.search(t).group(1) == "ТОО Альфа"

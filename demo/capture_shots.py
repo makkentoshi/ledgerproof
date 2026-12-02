@@ -34,6 +34,40 @@ body{font-family:'Segoe UI',Inter,system-ui,sans-serif;background:#F7F8F4;color:
 """
 
 
+
+# ---- English rendering of Russian source text (the data itself stays untouched) ----
+TR = [
+    ("Дата;Описание;Сумма;Валюта;Сумма в валюте операции;Валюта операции", "Date;Description;Amount;Currency;Original amount;Original currency"),
+    ("Входящий остаток", "Opening balance"), ("Исходящий остаток", "Closing balance"),
+    ("ИП Сериков А. оплата дизайн-работ", "IE Serikov A. payment for design work"),
+    ("Комиссия банка за обслуживание", "Bank service fee"), ("Перевод на собственный депозит", "Transfer to own deposit"),
+    ("СБОЙ ЭКСПОРТА БАНКА", "BANK EXPORT ERROR"), ("оплата по счетам", "payment for invoices"),
+    ("оплата по счету", "payment for invoice"), ("оплата услуг", "payment for services"), ("оплата дизайн-работ", "design work payment"),
+    ("доставка", "delivery"), ("оплата", "payment"), ("ТОО", "LLP"), ("ИП", "IE"),
+    ("внутренняя операция", "internal operation"), ("двойное списание", "duplicate charge"), ("повтор", "repeat of"),
+    ("Корректировка из письма", "Adjustment from email"), ("Прочитано", "Loaded"),
+    ("повтор списания", "repeated charge"),
+    ("банковская комиссия / перевод между своими счетами — документ не нужен", "bank fee / transfer between own accounts — no document needed"),
+]
+MAIL_EN = {
+    "karimov_payment.eml": ("Payment for the logo, INV-202", ["Hi!", "I paid the logo invoice INV-202 from my wife's card, so the sender will show as KARIMOVA A.", "Amount 180 000 KZT.", "Arman"]),
+    "serikov_discount.eml": ("Discount on INV-104", ["Hello,", "Because of the delay, the amount on invoice INV-104 is reduced to 350 000 KZT.", "All other terms stay the same.", "Best regards,", "Aidos Serikov"]),
+    "dispute_duplicate_TX002.eml": ("Claim: duplicate charge (TX003, TX002)", ["Hello,", "Our account statement shows the same amount charged twice:", "- TX003: 2026-11-03, -22 950.00 KZT, FIGMA INC SAN FRANCISCO", "- TX002: 2026-11-03, -22 950.00 KZT, FIGMA INC SAN FRANCISCO", "Duplicate charge: TX003 repeats TX002 (FIGMA INC SAN FRANCISCO, -22950.00 KZT)", "Please check these transactions, refund the duplicate payment to our account and confirm in writing.", "Best regards,", "Studio Nomad"]),
+}
+
+
+def tr(t: str) -> str:
+    for a, b in TR:
+        t = t.replace(a, b)
+    return t
+
+
+def hdr(t: str) -> str:
+    import re as _re
+    m = _re.match(r"^.*\(([^)]*)\)\s*$", t)
+    return m.group(1) if m and _re.search("[А-Яа-я]", t) else tr(t)
+
+
 def shoot(name: str, body: str, w: int, h: int, css: str = "") -> None:
     page = TMP / f"{name}.html"
     page.write_text(f"<!doctype html><meta charset='utf-8'><style>{BASE_CSS}{css}</style>{body}", encoding="utf-8")
@@ -59,12 +93,12 @@ shoot("raw_csv", window("bank_statement_nov2026.csv — UTF-8", f"<div class='co
       ".code{padding:18px 0;font-size:17px;line-height:1.75}.ln{display:flex;gap:22px;white-space:nowrap}.n{width:44px;text-align:right;color:#A3ACA5}")
 
 # 2. Decoded bank CSV (what LedgerProof reads)
-dec = (DATA / "bank_statement_nov2026.csv").read_bytes().decode("cp1251").splitlines()
+dec = [tr(l) for l in (DATA / "bank_statement_nov2026.csv").read_bytes().decode("cp1251").splitlines()]
 lines = "".join(
     f"<div class='ln{' bad' if '2026-13-45' in l else ''}'><span class='n'>{i+1}</span><span>{html.escape(l)}</span></div>"
     for i, l in enumerate(dec[:20])
 )
-shoot("bank_csv", window("bank_statement_nov2026.csv — cp1251 decoded", f"<div class='code mono'>{lines}</div>"), 1280, 720,
+shoot("bank_csv", window("bank_statement_nov2026.csv — cp1251 decoded · EN translation", f"<div class='code mono'>{lines}</div>"), 1280, 720,
       ".code{padding:18px 0;font-size:17px;line-height:1.75}.ln{display:flex;gap:22px;white-space:nowrap}.n{width:44px;text-align:right;color:#A3ACA5}.bad{background:#FBE9E2;color:#9A3412}")
 
 
@@ -72,10 +106,15 @@ shoot("bank_csv", window("bank_statement_nov2026.csv — cp1251 decoded", f"<div
 def mail_view(path: Path, title: str) -> str:
     msg = email.message_from_bytes(path.read_bytes(), policy=policy.default)
     body = msg.get_body(preferencelist=("plain",)).get_content().strip()
-    paras = "".join(f"<p>{html.escape(p)}</p>" for p in body.split("\n") if p.strip())
+    subj = str(msg["Subject"])
+    if path.name in MAIL_EN:
+        subj, lines_en = MAIL_EN[path.name]
+        body = "\n".join(lines_en)
+        title = title + " · EN translation"
+    paras ="".join(f"<p>{html.escape(p)}</p>" for p in body.split("\n") if p.strip())
     return window(title, f"""
     <div class='mail'>
-      <div class='subj'>{html.escape(str(msg['Subject']))}</div>
+      <div class='subj'>{html.escape(subj)}</div>
       <div class='meta'><b>{html.escape(str(msg['From']))}</b><span>to {html.escape(str(msg['To'] or '—'))}</span></div>
       <div class='meta date'>{html.escape(str(msg['Date']))}</div>
       <div class='body'>{paras}</div>
@@ -133,12 +172,14 @@ def sheet_view(ws, title: str, sel: str, formula: str, cols: int, rows: int, wid
             s = str(v)
             if hasattr(v, "strftime"):
                 s = v.strftime("%Y-%m-%d")
+            s = hdr(s) if r == 1 or L == "A" and ws.title == "Summary" else tr(s)
             cls = "sel" if f"{L}{r}" == sel else ("h" if r == 1 else "")
             num = isinstance(v, (int, float)) and not isinstance(v, bool)
             if num:
                 s = (f"{v:,.2f}" if isinstance(v, float) or abs(v) >= 1000 else str(v)).replace(",", " ")
             body += f"<td class='{cls}{' num' if num else ''}'>{html.escape(s.splitlines()[0] if s else '')}</td>"
         body += "</tr>"
+    title = title + " · EN labels"
     tabs = "".join(f"<span class='tab{' on' if n == ws.title else ''}'>{html.escape(n)}</span>" for n in wb.sheetnames)
     return window(title, f"<div class='fx mono'><span class='ref'>{sel}</span><span class='f'>fx</span><span>{html.escape(formula)}</span></div>"
                          f"<table>{head}{body}</table><div class='tabs'>{tabs}</div>")
@@ -169,7 +210,7 @@ shoot("xlsx_audit", sheet_view(a, "monthly_close.xlsx", "F11", str(a["F11"].valu
 shoot("xlsx_reconciled", sheet_view(rec, "monthly_close.xlsx", "H12", str(rec["H12"].value), 8, 17, [80, 120, 380, 140, 70, 170, 160, 110]), 1440, 900, XL_CSS)
 
 # 7. Accounting CSV
-csv_lines = (RUN / "accounting_import.csv").read_text(encoding="utf-8-sig").splitlines()
+csv_lines = [tr(l) for l in (RUN / "accounting_import.csv").read_text(encoding="utf-8-sig").splitlines()]
 lines = "".join(f"<div class='ln'><span class='n'>{i+1}</span><span>{html.escape(l)}</span></div>" for i, l in enumerate(csv_lines[:18]))
 shoot("csv_import", window("accounting_import.csv", f"<div class='code mono'>{lines}</div>"), 1440, 720,
       ".code{padding:18px 0;font-size:16px;line-height:1.8}.ln{display:flex;gap:22px;white-space:nowrap}.n{width:44px;text-align:right;color:#A3ACA5}")
@@ -178,7 +219,7 @@ shoot("csv_import", window("accounting_import.csv", f"<div class='code mono'>{li
 # 8. Terminal renders of real command output
 def term(name: str, title: str, cmd: str, text: str, h: int) -> None:
     out = []
-    for l in text.splitlines():
+    for l in tr(text).splitlines():
         cls = "ok" if "✔" in l or "PASS" in l else ("bad" if "✘" in l else "")
         out.append(f"<div class='{cls}'>{html.escape(l) or '&nbsp;'}</div>")
     body = (f"<div class='t mono'><div class='bar2'><span class='dot'></span><span class='dot'></span><span class='dot'></span>"

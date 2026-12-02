@@ -37,6 +37,12 @@ python -m ledgerproof run                # closes sample_data/november_close →
 python -m ledgerproof eval --all         # scores every dataset against ground truth, one table
 ```
 
+> **Expected first run:** the November sample deliberately contains a broken bank row, so `run` ends with
+> `Balance: diff 5000.00 → GAP EXPLAINED BY QUARANTINED ROWS — human review needed` (a red ✘ on the invariant line) —
+> the tool refuses to hide a gap to show a green 0.00. Exit codes: 0 = closed or needs review, 1 = books do not
+> balance, 2 = no readable transactions.
+
+
 Also: `python -m pytest -q` (tests) · `streamlit run app.py` (web UI, EN / RU / KZ) ·
 `claude mcp add ledgerproof -- python -m ledgerproof.mcp_server` (use it from Claude Code / Claude Desktop;
 activate the venv first — `.mcp.json` calls plain `python`).

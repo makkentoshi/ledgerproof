@@ -37,7 +37,7 @@ export const Open: React.FC = () => (
 export const Looks: React.FC = () => (
   <AbsoluteFill>
     <Ground />
-    <LooksLikeThis {...brand} lead="Month-end close starts with" word="this" end="." src={shot("raw_csv")} aspect={16 / 9} duration="cp1251" />
+    <LooksLikeThis {...brand} lead="Month-end close starts with" word="this" end="." src={shot("raw_csv_crop")} aspect={1400 / 788} duration="cp1251" />
     <Caption text="The bank export is cp1251. Open it as UTF-8 and half the descriptions are gone." at={40} />
   </AbsoluteFill>
 );
@@ -74,10 +74,10 @@ export const Folder: React.FC = () => (
     <ShardsToGrid
       {...brand}
       images={[shot("bank_csv"), shot("inv_101"), shot("eml_karimov"), shot("corrupted"), shot("eml_newsletter"), shot("inv_aws")]}
-      title="november_close"
-      status="15 tx · 12 docs · 6 emails"
-      headline="One folder. One command."
-      labels={["bank_statement_nov2026.csv", "INV-101.pdf", "karimov_payment.eml", "corrupted_scan.pdf · 0 bytes", "newsletter.eml · spam"]}
+      title="november"
+      status="15 tx"
+      headline="One folder."
+      labels={["bank CSV", "INV-101", "email", "0 bytes", "spam"]}
       ctaLabel="Run"
       logo={<LogoMark size={22} />}
     />

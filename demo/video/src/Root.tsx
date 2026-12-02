@@ -1,5 +1,5 @@
 import React from "react";
-import { Composition, Series } from "remotion";
+import { Audio, Composition, Sequence, Series, staticFile } from "remotion";
 import * as S from "./scenes2";
 import * as V from "./scenes3";
 
@@ -28,7 +28,35 @@ export const SCENES: { id: string; len: number; C: React.FC }[] = [
 ];
 export const TOTAL = SCENES.reduce((a, s) => a + s.len, 0);
 
+// SFX cues (scene-local frames), synthesized by demo/make_sfx.py
+const CUES: Record<string, [number, string, number][]> = {
+  meet: [[30, "rise", 0.55]],
+  zerotoken: [[56, "tick", 0.5]],
+  engine: [[18, "tick", 0.5], [63, "tick", 0.5], [108, "tick", 0.5], [153, "tick", 0.5]],
+  accept: [[60, "click", 0.7], [154, "click", 0.7], [156, "accept", 0.6]],
+  reject: [[62, "click", 0.6], [114, "click", 0.7], [116, "reject", 0.8]],
+  redteam: [[20, "reject", 0.45]],
+  evalall: [[20, "tick", 0.4], [32, "tick", 0.4], [44, "tick", 0.4], [56, "tick", 0.4], [68, "tick", 0.4], [80, "accept", 0.45]],
+  built: [[34, "click", 0.7]],
+  end: [[10, "rise", 0.5]],
+};
+
+const Sfx: React.FC = () => {
+  let at = 0;
+  const out: React.ReactNode[] = [];
+  SCENES.forEach((sc, i) => {
+    if (i > 0) out.push(<Sequence key={`w${i}`} from={Math.max(0, at - 7)} durationInFrames={20}><Audio src={staticFile("sfx/whoosh.wav")} volume={0.45} /></Sequence>);
+    (CUES[sc.id] ?? []).forEach(([f, name, vol], j) =>
+      out.push(<Sequence key={`${sc.id}${j}`} from={at + f} durationInFrames={45}><Audio src={staticFile(`sfx/${name}.wav`)} volume={vol} /></Sequence>),
+    );
+    at += sc.len;
+  });
+  return <>{out}</>;
+};
+
 const Demo: React.FC = () => (
+  <>
+  <Sfx />
   <Series>
     {SCENES.map((s) => (
       <Series.Sequence key={s.id} durationInFrames={s.len} premountFor={30}>
@@ -36,6 +64,7 @@ const Demo: React.FC = () => (
       </Series.Sequence>
     ))}
   </Series>
+  </>
 );
 
 export const RemotionRoot: React.FC = () => (

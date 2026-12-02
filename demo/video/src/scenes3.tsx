@@ -13,7 +13,9 @@ const REJECT = C.bad;
 const EVAL_ALL = [
   ["adversarial_close", "12/12", "100%", "100%", "5/5", "1", "42%", "9,937"],
   ["december_close", "17/17", "100%", "100%", "–", "2", "71%", "9,912"],
+  ["multi_account_close", "14/14", "100%", "100%", "–", "0", "93%", "0"],
   ["november_close", "15/15", "100%", "100%", "–", "0", "73%", "7,649"],
+  ["scanned_close", "8/8", "100%", "100%", "–", "0", "88%", "9,211"],
   ["decoy_and_injection", "8/8", "100%", "100%", "–", "0", "62%", "0"],
   ["dup_vs_repeat", "3/3", "100%", "100%", "–", "0", "100%", "0"],
   ["partial_and_group", "5/5", "100%", "100%", "–", "0", "80%", "0"],
@@ -33,22 +35,23 @@ export const ZeroToken: React.FC = () => {
     ["November", "11/15", "73%", "7,649"],
     ["December · holdout", "12/17", "71%", "9,912"],
     ["Adversarial", "5/12", "42%", "9,937"],
+    ["Scanned receipts · vision", "7/8", "88%", "9,211"],
   ];
   return (
     <AbsoluteFill>
       <Ground dim={0.2} seed={5} />
-      <Tilt src="shots/terminal_run.png" width={1180} keys={[{ f: 0, ry: -30, rx: 12, x: 700, z: -700 }, { f: 50, ry: -20, rx: 8, x: 470, z: -320 }, { f: 270, ry: -14, rx: 5, x: 440, z: -240 }]} />
-      <div style={{ position: "absolute", left: 120, top: 120, width: 820 }}>
+      <Tilt src="shots/terminal_run.png" width={1180} keys={[{ f: 0, ry: -30, rx: 12, x: 820, z: -760 }, { f: 50, ry: -20, rx: 8, x: 600, z: -380 }, { f: 270, ry: -14, rx: 5, x: 570, z: -300 }]} />
+      <div style={{ position: "absolute", left: 120, top: 120, width: 760 }}>
         <KineticLine words={["The", "LLM", "never", "does", { t: "math.", accent: true }]} size={76} weight={700} align="left" at={4} />
         <div style={{ marginTop: 26, fontFamily: display, fontSize: 30, color: C.soft, opacity: lerp(frame, 30, 44, 0, 1), lineHeight: 1.35 }}>
           Python <span style={{ fontFamily: mono }}>Decimal</span> resolves what it can — at zero tokens. Claude only sees the leftovers.
         </div>
         <div style={{ marginTop: 40, display: "flex", alignItems: "baseline", gap: 18, opacity: lerp(frame, 56, 70, 0, 1), filter: `blur(${(1 - lerp(frame, 56, 70, 0, 1)) * 8}px)` }}>
-          <span style={{ fontFamily: mono, fontSize: 120, fontWeight: 700, color: C.accent, letterSpacing: "-0.05em" }}>67%</span>
-          <span style={{ fontFamily: display, fontSize: 26, color: C.ink, lineHeight: 1.3 }}>of 60 transactions<br />closed at 0 tokens</span>
+          <span style={{ fontFamily: mono, fontSize: 120, fontWeight: 700, color: C.accent, letterSpacing: "-0.05em" }}>73%</span>
+          <span style={{ fontFamily: display, fontSize: 26, color: C.ink, lineHeight: 1.3 }}>of 82 transactions<br />closed at 0 tokens</span>
         </div>
         <div style={{ display: "flex", gap: 12, marginTop: 6, opacity: lerp(frame, 72, 86, 0, 1) }}>
-          {[["Python resolved", "40", C.ink], ["Claude linked", "4", C.accent], ["routed to a human", "16", C.warn]].map(([k, v, col]) => (
+          {[["Python resolved", "60", C.ink], ["Claude linked", "4", C.accent], ["routed to a human", "18", C.warn]].map(([k, v, col]) => (
             <span key={k} style={{ fontFamily: display, fontSize: 22, color: C.ink, background: "#FFFFFF", borderRadius: 999, padding: "8px 16px", boxShadow: CARD_SHADOW }}>
               <b style={{ color: col as string, fontFamily: mono }}>{v}</b> {k}
             </span>
@@ -144,7 +147,7 @@ export const Reject: React.FC = () => {
       <div style={{ position: "absolute", left: 120, top: 64 }}>
         <KineticLine words={["And", "it", "says", { t: "no.", accent: true }]} size={64} weight={700} align="left" at={4} />
       </div>
-      <SourceCard x={120} y={190} w={760} label="adversarial_close · bank row TX005" text="10.09.2026;ТОО “Steppe Supply” оплата по счету INV-905;" strong="-430 000,00" at={8} />
+      <SourceCard x={120} y={190} w={760} label="adversarial_close · bank row TX005 · EN translation" text="10.09.2026;LLP “Steppe Supply” payment for invoice INV-905;" strong="-430 000,00" at={8} />
       <SourceCard x={120} y={340} w={760} label="invoices/INV-905.pdf · page 1" text="Vendor: Steppe Supply · Total:" strong="480000.00 KZT" at={16} />
       <div style={{ position: "absolute", left: 960, top: 190, width: 840, borderRadius: 22, overflow: "hidden", opacity: lerp(frame, 22, 36, 0, 1), boxShadow: CARD_SHADOW }}>
         <Img src={shot("eml_forged")} style={{ width: "100%", display: "block" }} />
@@ -196,9 +199,10 @@ export const AppTrace: React.FC = () => (
       screenshotHeight={1400}
       framesPerStop={42}
       dim={0.55}
+      pullBack={false}
       stops={[
         { x: 160, y: 250, width: 1800, height: 260, label: "Proposer → Python check → isolated verifier" },
-        { x: 160, y: 520, width: 1260, height: 700, label: "Raw evidence first, then Claude's claim and the verdict" },
+        { x: 160, y: 520, width: 1260, height: 420, label: "Raw evidence first, then Claude's claim and the verdict" },
       ]}
     />
     <Caption text="The same trace in the app: raw sources first, so you check the evidence — not just the verdict." at={14} />
@@ -236,17 +240,17 @@ export const EvalAll: React.FC = () => {
         {EVAL_ALL.map((r, ri) => {
           const o = lerp(frame, 20 + ri * 6, 34 + ri * 6, 0, 1, EXPO);
           return (
-            <div key={r[0]} style={{ display: "flex", fontFamily: mono, fontSize: 22, color: C.ink, padding: "11px 0", borderBottom: `1px solid ${C.rule}`, opacity: o, transform: `translateY(${(1 - o) * 12}px)` }}>
+            <div key={r[0]} style={{ display: "flex", fontFamily: mono, fontSize: 21, color: C.ink, padding: "8px 0", borderBottom: `1px solid ${C.rule}`, opacity: o, transform: `translateY(${(1 - o) * 12}px)` }}>
               {r.map((c, i) => <span key={i} style={{ width: widths[i], color: i === 0 ? C.ink : c === "100%" || /\/\d/.test(c) ? C.ok : C.soft }}>{c}</span>)}
               <span style={{ marginLeft: "auto", color: "#FFFFFF", background: C.ok, padding: "0 12px", borderRadius: 999, fontSize: 18 }}>PASS</span>
             </div>
           );
         })}
         <div style={{ fontFamily: display, fontSize: 24, color: C.soft, paddingTop: 14, opacity: lerp(frame, 80, 94, 0, 1) }}>
-          6 datasets · 60 transactions · 3 verifier rejects · attacks blocked 5/5 · 0 crashes on dirty input · <b style={{ color: C.ok }}>OVERALL: PASS</b>
+          8 datasets · 82 transactions · 36,709 Claude tokens · 3 verifier rejects · attacks blocked 5/5 · 0 crashes on dirty input · <b style={{ color: C.ok }}>OVERALL: PASS</b>
         </div>
       </div>
-      <Caption text="Every dataset passes, including a December holdout and an adversarial month. The holdout scored 15/17 before the engine fixes." at={20} />
+      <Caption text="Every dataset passes — scanned receipts (read by Claude vision, verified by Python), a December holdout (15/17 before engine fixes), an adversarial month." at={20} />
     </AbsoluteFill>
   );
 };

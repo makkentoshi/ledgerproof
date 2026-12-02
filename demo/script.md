@@ -48,3 +48,8 @@ cd demo\video; npx remotion render LedgerProofDemo ..\out\ledgerproof-demo.mp4 -
 - Fonts: Manrope, JetBrains Mono (SIL OFL 1.1) via @remotion/google-fonts.
 - yt-dlp (Unlicense) and imageio-ffmpeg, used only locally to study the reference clips. No reference footage is in the video.
 - No Anthropic/Claude logos or brand assets. "Claude" appears only as text and as a cursor label.
+
+## Language and sound (18:17 build)
+- **All on-screen text is English.** Russian source data (bank descriptions, emails, the dispute draft, bilingual XLSX headers) is shown as English renders labelled "EN translation" or "EN labels" in the window title (`capture_shots.py`: `TR`, `MAIL_EN`). `sample_data` is unchanged. Small dimmed Russian may still appear outside the focus area of the in-app trace screenshot.
+- **SFX:** original sounds synthesized by `demo/make_sfx.py` → `video/public/sfx/*.wav` (whoosh, click, accept, reject, rise, tick). They're cued in `src/Root.tsx` (`CUES`), with a whoosh on every cut.
+- **Voice-over:** planned after approval (ElevenLabs "Adam"). Captions already carry the full script.

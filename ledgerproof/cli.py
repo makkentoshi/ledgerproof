@@ -109,7 +109,11 @@ def cmd_run(a) -> int:
           f"{u['llm_calls']} LLM calls, {u['tokens_in'] + u['tokens_out']} tokens")
     for k, p in paths.items():
         print(f"  {k:>6}: {p}")
-    return 0 if result.invariant_ok else 1
+    if not (result.inputs.statement and result.inputs.statement.transactions):
+        print("NO DATA — no readable bank transactions in this folder; nothing was reconciled (see quarantine).")
+        return 2
+    # exit 1 only when the books provably do not balance; "not checkable" / "explained" need a human, not a failure
+    return 1 if result.balance_state == "fail" else 0
 
 
 def score(result: CloseResult, truth: dict) -> dict:

@@ -12,10 +12,21 @@ from .common import parse_amount, parse_date
 DEFAULT_BUSINESS = "Studio Nomad"
 SUPPORTED_EXT = {".pdf", ".txt"} | ocr.IMAGE_EXT
 NUM_RE = re.compile(r"^\s*(Invoice|Receipt)\s+No\s*[:#]\s*(\S+)", re.I | re.M)
-DATE_RE = re.compile(r"^\s*Date\s*:\s*(\S+)", re.I | re.M)
-VENDOR_RE = re.compile(r"^\s*Vendor\s*:\s*(.+?)\s*$", re.I | re.M)
-BILL_RE = re.compile(r"^\s*Bill\s+to\s*:\s*(.+?)\s*$", re.I | re.M)
+# broader real-world layouts (tried only when the strict pattern above finds nothing)
+NUM_ALT_RE = re.compile(
+    r"^\s*(Invoice|Receipt|Bill|Счет|Счёт|Счет-фактура|Счёт-фактура|Чек|Квитанция|Акт)\b(?:\s+на\s+оплату)?"
+    r"\s*(?:No\.?|Nr\.?|Number|№|#)?\s*[:#№]?\s*([A-Za-zА-Яа-яЁё]{0,8}[-/]?\d[\w/-]*)\s*$", re.I | re.M)
+DATE_RE = re.compile(r"^\s*(?:Invoice\s+date|Date|Дата(?:\s+счета|\s+счёта)?|Күні)\s*:\s*(\S+)", re.I | re.M)
+VENDOR_RE = re.compile(r"^\s*(?:Vendor|Supplier|Seller|From|Issued\s+by|Поставщик|Продавец|Исполнитель|Жеткізуші)"
+                       r"\s*:\s*(.+?)\s*$", re.I | re.M)
+BILL_RE = re.compile(r"^\s*(?:Bill\s+to|Billed\s+to|Customer|Buyer|Client|Покупатель|Заказчик|Плательщик|Сатып\s+алушы)"
+                     r"\s*:\s*(.+?)\s*$", re.I | re.M)
 TOTAL_RE = re.compile(r"^\s*Total\s*:\s*([-+]?[\d][\d\s.,]*?)\s*([A-Z]{3})\s*$", re.I | re.M)
+# "Amount due: 12 500,00 ₸", "Итого к оплате: 12 500,00 тг", "Grand total 45.00 USD"
+TOTAL_ALT_RE = re.compile(
+    r"^\s*(?:Grand\s+total|Total\s+due|Amount\s+due|Total|Итого(?:\s+к\s+оплате)?|Всего\s+к\s+оплате|К\s+оплате|Барлығы)"
+    r"\s*:?\s*([-+]?\d[\d\s\u00a0.,]*?)\s*(KZT|USD|EUR|RUB|GBP|CNY|₸|тг\.?|тенге|\$|€|₽)\s*$", re.I | re.M)
+_CUR_SYM = {"₸": "KZT", "тг": "KZT", "тг.": "KZT", "тенге": "KZT", "$": "USD", "€": "EUR", "₽": "RUB"}
 
 
 def _read_text(path: Path) -> str:
@@ -70,7 +81,7 @@ def parse_documents(folder: Path, business_name: str | None = None) -> tuple[lis
         if not text.strip():
             q.append(QuarantineItem(rel, "page 1", "no extractable text"))
             continue
-        tm = TOTAL_RE.search(text)
+        tm = TOTAL_RE.search(text) or TOTAL_ALT_RE.search(text)
         if not tm:
             q.append(QuarantineItem(rel, "page 1", "no Total line found", text[:200]))
             continue
@@ -79,9 +90,9 @@ def parse_documents(folder: Path, business_name: str | None = None) -> tuple[lis
         except ValueError as exc:
             q.append(QuarantineItem(rel, "page 1", f"bad total amount: {exc}", tm.group(0).strip()))
             continue
-        nm = NUM_RE.search(text)
+        nm = NUM_RE.search(text) or NUM_ALT_RE.search(text)
         number = nm.group(2) if nm else p.stem
-        kind = "receipt" if nm and nm.group(1).lower() == "receipt" else "invoice"
+        kind = "receipt" if nm and nm.group(1).lower() in ("receipt", "чек", "квитанция") else "invoice"
         dm = DATE_RE.search(text)
         try:
             day = parse_date(dm.group(1)) if dm else None
@@ -93,7 +104,7 @@ def parse_documents(folder: Path, business_name: str | None = None) -> tuple[lis
             locator = ocr_locator
         else:
             locator = "page 1" if p.suffix.lower() == ".pdf" else f"line {text[:tm.start()].count(chr(10)) + 1}"
-        pending.append(dict(number=number, kind=kind, day=day, amount=amount, cur=tm.group(2).upper(),
+        pending.append(dict(number=number, kind=kind, day=day, amount=amount, cur=_CUR_SYM.get(tm.group(2).lower(), tm.group(2).upper()),
                             vendor=vm.group(1) if vm else "", bill=bm.group(1) if bm else "",
                             ev=Evidence(rel, locator, quote), rel=rel))
     me = (business_name or _infer_business(pending)).strip().casefold()

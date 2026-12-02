@@ -92,7 +92,7 @@ const WGHT = 400;
 const TRACK = -0.035;
 const SERIF_TRACK = -0.01;
 const PX = 200;
-const CHIP_H = 0.74;
+const CHIP_H = 1.2;
 const CHIP_GAP = 0.14;
 
 const TYPE_IN = Easing.bezier(0.22, 1, 0.36, 1);

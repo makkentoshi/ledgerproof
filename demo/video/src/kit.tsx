@@ -76,7 +76,11 @@ export const KineticLine: React.FC<{
               transformOrigin: "left center",
               filter: `blur(${blur}px)`,
               opacity: op,
-              color: word.accent ? C.accent : undefined,
+              color: undefined,
+              textDecorationLine: word.accent ? "underline" : undefined,
+              textDecorationThickness: word.accent ? Math.max(4, size * 0.06) : undefined,
+              textUnderlineOffset: word.accent ? size * 0.12 : undefined,
+              textDecorationColor: word.accent ? C.ink : undefined,
               fontFamily: word.mono ? mono : word.accent ? serif : undefined,
               fontStyle: word.accent && !word.mono ? "italic" : undefined,
               fontWeight: word.accent && !word.mono ? 400 : undefined,
@@ -312,10 +316,10 @@ export const Tilt: React.FC<{
 /* ------------------------------------------------------------------ */
 export const LogoMark: React.FC<{ size?: number; draw?: number; color?: string }> = ({ size = 120, draw = 1 }) => (
   <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-    <rect width="64" height="64" rx="15" fill={C.ink} />
+    <rect width="64" height="64" rx="15" fill="#050B08" />
     <g transform="translate(6.65 9.77) scale(0.78)">
-      <path d="M9 42 H55" stroke="#FFFFFF" strokeWidth="7" strokeLinecap="round" strokeDasharray={46} strokeDashoffset={46 * (1 - Math.min(1, draw * 1.4))} />
-      <path d="M9 26 H37 L43.5 32.5 L56 15" stroke={C.accent === "#1F7AE0" ? "#4DA3FF" : C.accent} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={70} strokeDashoffset={70 * (1 - draw)} />
+      <path d="M9 42 H55" stroke="#D6F35B" strokeWidth="7" strokeLinecap="round" strokeDasharray={46} strokeDashoffset={46 * (1 - Math.min(1, draw * 1.4))} />
+      <path d="M9 26 H37 L43.5 32.5 L56 15" stroke="#D6F35B" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={70} strokeDashoffset={70 * (1 - draw)} />
     </g>
   </svg>
 );
@@ -337,7 +341,7 @@ export const Logo: React.FC<{ at?: number; size?: number; showTag?: boolean }> =
           const t = lerp(f, s, s + 16, 0, 1, EXPO);
           const v = interpolate(f - s, [0, 4, 14], [0, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
           const [dx, dy] = seeds[i];
-          const proof = i >= 6;
+          const proof = false; // wordmark matches assets/logo.svg: one weight, ink
           return (
             <span
               key={i}
@@ -345,7 +349,7 @@ export const Logo: React.FC<{ at?: number; size?: number; showTag?: boolean }> =
                 display: "inline-block",
                 fontFamily: proof ? serif : display,
                 fontStyle: proof ? "italic" : "normal",
-                fontWeight: proof ? 400 : 600,
+                fontWeight: proof ? 400 : 700,
                 letterSpacing: proof ? "-0.01em" : "-0.045em",
                 fontSize: proof ? size * 0.9 : undefined,
                 color: proof ? C.accent : C.ink,

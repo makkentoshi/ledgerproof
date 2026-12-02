@@ -16,7 +16,7 @@ export const C = {
   soft: "#3A4350",
   muted: "#6B7480",
   rule: "rgba(11,15,20,0.10)",
-  accent: "#1F7AE0", // blue
+  accent: "#0B3B8C", // deep blue: readable on the sky ground
   accentInk: "#FFFFFF",
   lime: "#D6F36A",
   accentTint: "rgba(31,122,224,0.10)",
