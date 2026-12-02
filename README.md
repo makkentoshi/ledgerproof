@@ -1,6 +1,6 @@
 # LedgerProof — close the month. Prove every line.
 
-**Everyday track · Claude Code Build Day Astana · 2 Dec 2026 · team CLICKI** · [Русская версия](README.ru.md)
+**Everyday track · Claude Code Build Day Astana · 2 Dec 2026 · team CLICKI** · [Русская версия](README.ru.md) · [Қазақша](README.kk.md)
 
 [Last green CI run](https://github.com/Alem-AI-Hackathon/hack-1453c7cd-clicki/actions/runs/46884803564) · later runs can't start (organisers' GitHub billing), run the same checks locally: `python -m ledgerproof eval --all && python -m pytest -q`
 
