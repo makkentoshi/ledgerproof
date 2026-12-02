@@ -9,22 +9,22 @@ export const FPS = 30;
 export const SCENES: { id: string; len: number; C: React.FC }[] = [
   { id: "open", len: 180, C: S.Open },
   { id: "looks", len: 150, C: S.Looks },
-  { id: "meet", len: 135, C: S.Meet },
-  { id: "folder", len: 195, C: S.Folder },
+  { id: "meet", len: 149, C: S.Meet },
+  { id: "folder", len: 206, C: S.Folder },
   { id: "zerotoken", len: 270, C: V.ZeroToken },
-  { id: "quarantine", len: 180, C: V.Quarantine },
-  { id: "engine", len: 225, C: S.Engine },
+  { id: "quarantine", len: 181, C: V.Quarantine },
+  { id: "engine", len: 288, C: S.Engine },
   { id: "accept", len: 240, C: V.Accept },
   { id: "reject", len: 300, C: V.Reject },
-  { id: "redteam", len: 150, C: V.RedTeam },
+  { id: "redteam", len: 152, C: V.RedTeam },
   { id: "apptrace", len: 150, C: V.AppTrace },
   { id: "formula", len: 165, C: S.Formula },
   { id: "outputs", len: 180, C: S.Outputs },
-  { id: "mcp", len: 150, C: V.Mcp },
+  { id: "mcp", len: 153, C: V.Mcp },
   { id: "evalall", len: 255, C: V.EvalAll },
   { id: "business", len: 210, C: V.Business },
   { id: "built", len: 165, C: S.Built },
-  { id: "end", len: 150, C: S.End },
+  { id: "end", len: 164, C: S.End },
 ];
 export const TOTAL = SCENES.reduce((a, s) => a + s.len, 0);
 
@@ -45,7 +45,9 @@ const Sfx: React.FC = () => {
   let at = 0;
   const out: React.ReactNode[] = [];
   SCENES.forEach((sc, i) => {
-    if (i > 0) out.push(<Sequence key={`w${i}`} from={Math.max(0, at - 7)} durationInFrames={20}><Audio src={staticFile("sfx/whoosh.wav")} volume={0.45} /></Sequence>);
+    if (i > 0) out.push(<Sequence key={`w${i}`} from={Math.max(0, at - 7)} durationInFrames={20}><Audio src={staticFile("sfx/whoosh.wav")} volume={0.3} /></Sequence>);
+    // voice-over line for this scene (demo/vo_lines.tsv), starts 4 frames in
+    out.push(<Sequence key={`vo${i}`} from={at + 4} durationInFrames={sc.len - 4}><Audio src={staticFile(`vo/${sc.id}_t.wav`)} volume={1} /></Sequence>);
     (CUES[sc.id] ?? []).forEach(([f, name, vol], j) =>
       out.push(<Sequence key={`${sc.id}${j}`} from={at + f} durationInFrames={45}><Audio src={staticFile(`sfx/${name}.wav`)} volume={vol} /></Sequence>),
     );

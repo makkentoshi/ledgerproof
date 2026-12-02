@@ -121,7 +121,7 @@ export const Engine: React.FC = () => (
       src={shot("xlsx_reconciled")}
       screenshotWidth={2880}
       screenshotHeight={1800}
-      framesPerStop={45}
+      framesPerStop={60}
       dim={0.6}
       stops={[
         { x: 89, y: 395, width: 1700, height: 230, label: "duplicate · TX003 repeats TX002 — dispute drafted" },

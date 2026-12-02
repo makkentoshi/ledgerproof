@@ -53,3 +53,7 @@ cd demo\video; npx remotion render LedgerProofDemo ..\out\ledgerproof-demo.mp4 -
 - **All on-screen text is English.** Russian source data (bank descriptions, emails, the dispute draft, bilingual XLSX headers) is shown as English renders labelled "EN translation" or "EN labels" in the window title (`capture_shots.py`: `TR`, `MAIL_EN`). `sample_data` is unchanged. Small dimmed Russian may still appear outside the focus area of the in-app trace screenshot.
 - **SFX:** original sounds synthesized by `demo/make_sfx.py` → `video/public/sfx/*.wav` (whoosh, click, accept, reject, rise, tick). They're cued in `src/Root.tsx` (`CUES`), with a whoosh on every cut.
 - **Voice-over:** planned after approval (ElevenLabs "Adam"). Captions already carry the full script.
+
+## Voice-over (18:26 build)
+- English narration, one line per scene (`demo/vo_lines.tsv`), placed in `src/Root.tsx`. Clips are in `video/public/vo/*_t.wav` (silence trimmed). Total length is 1:58.6. Scenes whose line ran longer than the shot were stretched.
+- **Voice:** ElevenLabs is not available on OpenRouter (its catalogue has no ElevenLabs TTS), so the narration uses `openai/gpt-audio` through OpenRouter with the deep male voice "onyx", the closest match to "Adam". With an ElevenLabs API key, regenerating the 18 lines with Adam is a drop-in replacement for the same file names.
