@@ -1,14 +1,18 @@
 # LedgerProof — close the month. Prove every line.
 
+[![YouTube: LedgerProof demo](https://img.shields.io/badge/YouTube-LedgerProof%20demo-red?logo=youtube)](https://youtu.be/K7Tbc0ynOAI)
+
+[![Landing page](demo/landing.png)](https://ledgerproof.clicki.workers.dev/)
+
 **Everyday track · Claude Code Build Day Astana · 2 Dec 2026 · team CLICKI** · [Русская версия](README.ru.md) · [Қазақша](README.kk.md)
 
 [Last green CI run](https://github.com/Alem-AI-Hackathon/hack-1453c7cd-clicki/actions/runs/46884803564) · later runs can't start (organisers' GitHub billing), run the same checks locally: `python -m ledgerproof eval --all && python -m pytest -q`
 
 <p align="center">
-  <a href="demo/ledgerproof-demo.mp4"><img src="demo/hero.png" alt="LedgerProof demo video — click to watch" width="860"></a>
+  <a href="https://youtu.be/K7Tbc0ynOAI"><img src="demo/hero.png" alt="LedgerProof demo video — click to watch" width="860"></a>
 </p>
 <p align="center">
-  <a href="demo/ledgerproof-demo.mp4"><b>▶ Watch the 2-minute demo</b></a> ·
+  <a href="https://youtu.be/K7Tbc0ynOAI"><b>▶ Watch the 2-minute demo</b></a> ·
   <a href="#quickstart-3-commands-no-api-key-needed">Run it in 3 commands</a> ·
   <a href="#evidence-it-works">Eval results</a> ·
   <a href="#security--oversight-for-the-ai-safety-reader">Security &amp; oversight</a>
