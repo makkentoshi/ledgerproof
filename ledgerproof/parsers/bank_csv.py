@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from ..models import Evidence, QuarantineItem, Statement, Transaction
-from .common import KNOWN_CURRENCIES, normalize_currency, parse_amount, parse_date
+from .common import KNOWN_CURRENCIES, amount_currency, normalize_currency, parse_amount, parse_date
 
 HEADER_SCAN_ROWS = 25
 
@@ -298,6 +298,10 @@ def parse_table(name: str, rows: list[tuple[str, list[Any], str | None]], lenien
                 raise ValueError("empty or zero amount in credit/debit columns")
             amount_t = format(amount, "f")
 
+            if "cur" not in header and account_cur is None:
+                # no currency column/label: '-12 500,00 ₸' / '$45.00' in the amount cell names the account currency
+                account_cur = next((c for c in (amount_currency(cell_text(cell(cells, k)))
+                                                for k in ("amount", "credit", "debit")) if c), None)
             cur = normalize_currency(cell_text(cell(cells, "cur"))) or account_cur or "KZT"
             if cur not in KNOWN_CURRENCIES:
                 raise ValueError(f"unknown currency code {cur!r}")
@@ -353,6 +357,17 @@ def _amount_cells(credit: Any, debit: Any, loc_ok: bool) -> tuple[Decimal | None
 
 # ---------------------------------------------------------------- CSV reader
 def _decode(data: bytes) -> str:
+    """Bytes -> text. Excel's 'Unicode text' export is UTF-16 (with BOM, sometimes without); never raises."""
+    if data[:3] == b"\xef\xbb\xbf":
+        return data[3:].decode("utf-8", errors="replace")
+    utf16 = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else None      # the BOM decides the byte order
+    if utf16 is None and b"\x00" in data[:4096]:                              # BOM-less UTF-16: NULs on one parity
+        head = data[:4096]
+        even, odd = head[0::2].count(0), head[1::2].count(0)
+        if max(even, odd) > len(head) // 4:
+            utf16 = "utf-16-le" if odd > even else "utf-16-be"
+    if utf16:
+        return data.decode(utf16, errors="replace").lstrip("\ufeff").replace("\x00", "")
     for enc in ("utf-8-sig", "utf-8", "cp1251"):
         try:
             return data.decode(enc)

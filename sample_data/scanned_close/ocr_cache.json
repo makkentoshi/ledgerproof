@@ -1,0 +1,98 @@
+{
+ "3e853a7fe3ccda8d89f13fd71a0e18b0582d30b3fe45f7dc5e2d05e25bcf8825": {
+  "engine": "claude-vision",
+  "extraction": {
+   "bill_to": "",
+   "currency": "",
+   "date": "",
+   "kind": "receipt",
+   "legible": false,
+   "number": "",
+   "total": "",
+   "vendor": "",
+   "verbatim_lines": {
+    "number": "",
+    "total": "",
+    "vendor": ""
+   }
+  },
+  "file": "invoices/kofe_time_receipt.jpg",
+  "model": "claude-opus-5-5",
+  "usage": {
+   "input_tokens": 1519,
+   "output_tokens": 138
+  }
+ },
+ "5eea34d73b75eb49ba7b9687bf96e7512d75b5d11a272a912c7916f41b7ff796": {
+  "engine": "claude-vision",
+  "extraction": {
+   "bill_to": "",
+   "currency": "KZT",
+   "date": "2026-10-29",
+   "kind": "receipt",
+   "legible": true,
+   "number": "MG-30917",
+   "total": "23 450,00",
+   "vendor": "ЖШС «Magnum Cash & Carry»",
+   "verbatim_lines": {
+    "number": "ФИСКАЛДЫҚ ЧЕК № MG-30917",
+    "total": "БАРЛЫҒЫ: 23 450,00 тг",
+    "vendor": "ЖШС «Magnum Cash & Carry»"
+   }
+  },
+  "file": "invoices/magnum_receipt_kz.jpg",
+  "model": "claude-opus-5-5",
+  "usage": {
+   "input_tokens": 2059,
+   "output_tokens": 177
+  }
+ },
+ "ad93c17cba8f689da18863b165bb92c952039974fcc16c3041707c78f052230b": {
+  "engine": "claude-vision",
+  "extraction": {
+   "bill_to": "Studio Nomad",
+   "currency": "KZT",
+   "date": "2026-10-01",
+   "kind": "invoice",
+   "legible": true,
+   "number": "QP-2210",
+   "total": "245 000,00",
+   "vendor": "ТОО «Qazaq Print»",
+   "verbatim_lines": {
+    "number": "СЧЕТ НА ОПЛАТУ № QP-2210",
+    "total": "ИТОГО К ОПЛАТЕ: 245 000,00 KZT",
+    "vendor": "ТОО «Qazaq Print»"
+   }
+  },
+  "file": "invoices/qazaq_print_scan.pdf",
+  "model": "claude-opus-5-5",
+  "usage": {
+   "input_tokens": 2917,
+   "output_tokens": 178
+  }
+ },
+ "f71e33bc52b603cd4b25a1c7fd37e6997d84cbe6e4141d377cb8143c81ef29ca": {
+  "engine": "claude-vision",
+  "extraction": {
+   "bill_to": "Studio Nomad",
+   "currency": "KZT",
+   "date": "2026-10-06",
+   "kind": "receipt",
+   "legible": true,
+   "number": "МС-004512",
+   "total": "89 990,00",
+   "vendor": "ТОО «Мечта»",
+   "verbatim_lines": {
+    "number": "ФИСКАЛЬНЫЙ ЧЕК № МС-004512",
+    "total": "ИТОГО: 89 990,00 тг",
+    "vendor": "ТОО «Мечта»"
+   }
+  },
+  "file": "invoices/mechta_receipt_photo.png",
+  "model": "claude-opus-5-5",
+  "usage": {
+   "input_tokens": 2059,
+   "output_tokens": 164
+  }
+ }
+}

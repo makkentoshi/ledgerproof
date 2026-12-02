@@ -20,6 +20,10 @@ def parse_amount(text: str) -> Decimal:
     sign = ""
     if s[0] in "+-":
         sign, s = s[0], s[1:]
+    m = _MONEY.fullmatch(s)                 # '₸1200', '1200KZT', '$-45.00', '45,00€', '12500тг.'
+    if m and not (sign and m.group(2)) and not (
+            m.group(1) and m.group(4) and normalize_currency(m.group(1)) != normalize_currency(m.group(4))):
+        sign, s = sign or m.group(2), m.group(3)
     if not s or not re.fullmatch(r"[\d.,]+", s):
         raise ValueError(f"bad amount {text!r}")
     if "," in s and "." in s:
@@ -39,7 +43,20 @@ def parse_amount(text: str) -> Decimal:
 
 _TIME_TAIL = re.compile(r"[\sT]+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s*[+-]\d{2}:?\d{2}|Z)?$")
 _CUR_WORDS = {"ТЕНГЕ": "KZT", "ТГ": "KZT", "₸": "KZT", "KZT": "KZT", "ДОЛЛАР": "USD", "ДОЛЛ": "USD", "$": "USD",
-              "ЕВРО": "EUR", "€": "EUR", "РУБ": "RUB", "РУБЛЬ": "RUB", "₽": "RUB"}
+              "ЕВРО": "EUR", "€": "EUR", "РУБ": "RUB", "РУБЛЬ": "RUB", "₽": "RUB", "£": "GBP"}
+
+
+_CUR_TOKEN = r"(?:₸|\$|€|₽|£|KZT|USD|EUR|RUB|GBP|ТЕНГЕ|ТГ\.?|РУБ\.?)"
+_MONEY = re.compile(rf"({_CUR_TOKEN})?([+-]?)(\d[\d.,]*?)({_CUR_TOKEN})?", re.I)
+
+
+def amount_currency(text: str) -> str | None:
+    """Currency written next to an amount ('-12 500,00 ₸' -> 'KZT', '$45.00' -> 'USD'); None if absent/unreadable."""
+    s = _WS.sub("", text or "").replace("−", "-").replace("–", "-").replace("—", "-").lstrip("+-")
+    m = _MONEY.fullmatch(s)
+    token = (m.group(1) or m.group(4)) if m else None
+    cur = normalize_currency(token) if token else None
+    return cur if cur in KNOWN_CURRENCIES else None
 
 
 def normalize_currency(text: str) -> str:

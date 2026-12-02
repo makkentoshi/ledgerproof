@@ -1,21 +1,19 @@
 import React from "react";
 import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { GshGround } from "@/lib/remocn/gsh/gsh-ground";
-import { C, EASE, EXPO, GROUND, display, lerp, mono } from "./theme";
+import { C, CARD_SHADOW, EASE, EXPO, display, lerp, mono, serif } from "./theme";
 
 /* ------------------------------------------------------------------ */
 /* Ground: green radial glow (gradients.sh) + vignette + grain          */
 /* ------------------------------------------------------------------ */
-export const Ground: React.FC<{ dim?: number; offset?: number; seed?: number }> = ({ dim = 0, offset = 0, seed }) => (
-  <AbsoluteFill style={{ background: C.bg }}>
-    <GshGround params={seed === undefined ? GROUND : { ...GROUND, seed }} timeOffset={offset} />
-    <AbsoluteFill
-      style={{
-        background: `radial-gradient(120% 90% at 50% 45%, rgba(3,8,6,${0.1 + dim}) 0%, rgba(3,8,6,${0.55 + dim}) 70%, rgba(3,8,6,0.92) 100%)`,
-      }}
-    />
-  </AbsoluteFill>
-);
+export const Ground: React.FC<{ dim?: number; offset?: number; seed?: number }> = ({ offset = 0 }) => {
+  const frame = useCurrentFrame();
+  const drift = Math.sin((frame + offset * 30) / 90) * 4;
+  return (
+    <AbsoluteFill style={{ background: `linear-gradient(180deg, #3E9BF0 0%, #7FC0F7 ${32 + drift}%, #CFE7FC ${62 + drift}%, #FFFFFF 100%)` }}>
+      <AbsoluteFill style={{ background: "radial-gradient(70% 55% at 50% 108%, rgba(255,255,255,.9) 0%, rgba(255,255,255,0) 70%)" }} />
+    </AbsoluteFill>
+  );
+};
 
 /* ------------------------------------------------------------------ */
 /* Kinetic line: words arrive with a directional motion blur (AE look)  */
@@ -45,7 +43,7 @@ export const KineticLine: React.FC<{
         fontFamily: display,
         fontSize: size,
         fontWeight: weight,
-        letterSpacing: "-0.035em",
+        letterSpacing: "-0.04em",
         lineHeight: 1.05,
         color,
         ...style,
@@ -79,9 +77,11 @@ export const KineticLine: React.FC<{
               filter: `blur(${blur}px)`,
               opacity: op,
               color: word.accent ? C.accent : undefined,
-              fontFamily: word.mono ? mono : undefined,
-              letterSpacing: word.mono ? "-0.02em" : undefined,
-            }}
+              fontFamily: word.mono ? mono : word.accent ? serif : undefined,
+              fontStyle: word.accent && !word.mono ? "italic" : undefined,
+              fontWeight: word.accent && !word.mono ? 400 : undefined,
+              letterSpacing: word.accent && !word.mono ? "-0.01em" : undefined,
+                          }}
           >
             {word.t}
           </span>
@@ -108,9 +108,10 @@ export const Caption: React.FC<{ text: string; at?: number; until?: number }> = 
           fontWeight: 500,
           letterSpacing: "-0.01em",
           color: C.ink,
-          background: "rgba(5,11,8,0.62)",
+          background: "#FFFFFF",
           border: `1px solid ${C.rule}`,
-          borderRadius: 14,
+          borderRadius: 22,
+          boxShadow: CARD_SHADOW,
           padding: "12px 24px",
           maxWidth: 1480,
           textAlign: "center",
@@ -131,7 +132,7 @@ export const TrackPill: React.FC<{ at?: number }> = ({ at = 0 }) => {
   const t = lerp(frame, at, at + 16, 0, 1);
   return (
     <div style={{ position: "absolute", top: 56, left: 0, right: 0, display: "flex", justifyContent: "center", opacity: t, transform: `translateY(${(1 - t) * -8}px)` }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, fontFamily: display, fontSize: 22, fontWeight: 500, color: C.soft, padding: "9px 20px", borderRadius: 999, border: `1px solid ${C.rule}`, background: "rgba(5,11,8,0.45)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, fontFamily: display, fontSize: 22, fontWeight: 500, color: C.ink, padding: "9px 20px", borderRadius: 999, border: `1px solid ${C.rule}`, background: "#FFFFFF", boxShadow: CARD_SHADOW }}>
         <span style={{ width: 8, height: 8, borderRadius: 8, background: C.accent }} />
         Everyday track <span style={{ color: C.muted }}>·</span> Claude Code Build Day Astana
       </div>
@@ -160,8 +161,8 @@ export const NamedCursor: React.FC<{ name: string; keys: Key[]; tone?: "accent" 
   const { x, y } = trackXY(frame, keys);
   const appearT = lerp(frame, at, at + 10, 0, 1);
   const click = clickAt.reduce((s, c) => Math.max(s, interpolate(frame - c, [0, 4, 10], [0, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })), 0);
-  const fill = tone === "accent" ? C.accent : C.ink;
-  const text = tone === "accent" ? C.accentInk : C.bg;
+  const fill = tone === "accent" ? C.lime : C.ink;
+  const text = tone === "accent" ? C.ink : "#FFFFFF";
   return (
     <div style={{ position: "absolute", left: x, top: y, opacity: appearT, transform: `scale(${(0.8 + 0.2 * appearT) * (1 - click * 0.12)})`, transformOrigin: "0 0", zIndex: 50 }}>
       <svg width="30" height="30" viewBox="0 0 24 24" style={{ filter: "drop-shadow(0 4px 10px rgba(0,0,0,.45))" }}>
@@ -200,7 +201,7 @@ export const SelectBox: React.FC<{ x: number; y: number; w: number; h: number; a
         <span key={i} style={{ position: "absolute", left: `calc(${hx * 100}% - ${hs / 2 + 1}px)`, top: `calc(${hy * 100}% - ${hs / 2 + 1}px)`, width: hs, height: hs, background: C.bg, border: `2px solid ${col}` }} />
       ))}
       {label && (
-        <div style={{ position: "absolute", left: -2, top: -34, fontFamily: mono, fontSize: 16, fontWeight: 500, color: tone === "accent" ? C.accentInk : C.bg, background: col, padding: "3px 9px", borderRadius: 4, whiteSpace: "nowrap" }}>
+        <div style={{ position: "absolute", left: -2, top: -34, fontFamily: mono, fontSize: 16, fontWeight: 500, color: "#FFFFFF", background: col, padding: "3px 9px", borderRadius: 4, whiteSpace: "nowrap" }}>
           {label}
         </div>
       )}
@@ -231,9 +232,10 @@ export const Guides: React.FC<{ x: number; y: number; at: number; value: string 
           fontSize: 24,
           color: C.ink,
           padding: "8px 16px",
-          borderRadius: 10,
+          borderRadius: 12,
           border: `1.5px solid ${C.accent}`,
-          background: "rgba(5,11,8,0.75)",
+          background: "#FFFFFF",
+          boxShadow: CARD_SHADOW,
           opacity: t,
           transform: `translateY(${(1 - t) * 10}px)`,
           whiteSpace: "nowrap",
@@ -295,8 +297,8 @@ export const Tilt: React.FC<{
           style={{
             width: "100%",
             display: "block",
-            borderRadius: radius,
-            boxShadow: shadow ? "0 1px 0 rgba(255,255,255,.08) inset, 0 40px 120px -30px rgba(0,0,0,.75), 0 0 0 1px rgba(255,255,255,.06)" : undefined,
+            borderRadius: Math.max(radius, 22),
+            boxShadow: shadow ? "0 0 0 1px rgba(11,15,20,.06), 0 40px 110px -30px rgba(16,58,110,.45)" : undefined,
           }}
         />
         {children}
@@ -308,49 +310,55 @@ export const Tilt: React.FC<{
 /* ------------------------------------------------------------------ */
 /* Logo: "equals that turns into a tick" + wordmark letters fly in       */
 /* ------------------------------------------------------------------ */
-export const LogoMark: React.FC<{ size?: number; draw?: number; color?: string }> = ({ size = 120, draw = 1, color = C.accent }) => {
-  const top = 70; // path length approx
-  return (
-    <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
-      <path
-        d="M9 26 H37 L43.5 32.5 L56 15"
-        stroke={color}
-        strokeWidth="7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        strokeDasharray={top}
-        strokeDashoffset={top * (1 - draw)}
-      />
-      <path d="M9 42 H55" stroke={color} strokeWidth="7" strokeLinecap="round" strokeDasharray={46} strokeDashoffset={46 * (1 - Math.min(1, draw * 1.4))} />
-    </svg>
-  );
-};
+export const LogoMark: React.FC<{ size?: number; draw?: number; color?: string }> = ({ size = 120, draw = 1 }) => (
+  <svg width={size} height={size} viewBox="0 0 64 64" fill="none">
+    <rect width="64" height="64" rx="15" fill={C.ink} />
+    <g transform="translate(6.65 9.77) scale(0.78)">
+      <path d="M9 42 H55" stroke="#FFFFFF" strokeWidth="7" strokeLinecap="round" strokeDasharray={46} strokeDashoffset={46 * (1 - Math.min(1, draw * 1.4))} />
+      <path d="M9 26 H37 L43.5 32.5 L56 15" stroke={C.accent === "#1F7AE0" ? "#4DA3FF" : C.accent} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" strokeDasharray={70} strokeDashoffset={70 * (1 - draw)} />
+    </g>
+  </svg>
+);
 
-export const Logo: React.FC<{ at?: number; size?: number; showTag?: boolean }> = ({ at = 0, size = 130, showTag = false }) => {
+export const Logo: React.FC<{ at?: number; size?: number; showTag?: boolean }> = ({ at = 0, size = 130 }) => {
   const frame = useCurrentFrame();
   const f = frame - at;
-  const draw = lerp(f, 0, 22, 0, 1, EASE);
+  const draw = lerp(f, 6, 28, 0, 1, EASE);
   const letters = "LedgerProof".split("");
   const seeds = [[-220, -90], [160, 120], [-80, 160], [240, -140], [-300, 60], [120, -180], [-160, -150], [280, 90], [60, 190], [-260, 140], [200, -60]];
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: size * 0.18 }}>
-      <div style={{ transform: `scale(${0.6 + 0.4 * lerp(f, 0, 18, 0, 1, EXPO)}) rotate(${lerp(f, 0, 22, -30, 0, EXPO)}deg)` }}>
+    <div style={{ display: "flex", alignItems: "center", gap: size * 0.2 }}>
+      <div style={{ transform: `scale(${0.6 + 0.4 * lerp(f, 0, 18, 0, 1, EXPO)}) rotate(${lerp(f, 0, 22, -20, 0, EXPO)}deg)`, borderRadius: size * 0.23, boxShadow: CARD_SHADOW }}>
         <LogoMark size={size} draw={draw} />
       </div>
-      <div style={{ display: "flex", fontFamily: display, fontWeight: 700, fontSize: size * 0.78, letterSpacing: "-0.045em", color: C.ink, lineHeight: 1 }}>
+      <div style={{ display: "flex", alignItems: "baseline", fontSize: size * 0.78, lineHeight: 1, color: C.ink }}>
         {letters.map((ch, i) => {
           const s = 14 + i * 2;
           const t = lerp(f, s, s + 16, 0, 1, EXPO);
           const v = interpolate(f - s, [0, 4, 14], [0, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
           const [dx, dy] = seeds[i];
+          const proof = i >= 6;
           return (
-            <span key={i} style={{ display: "inline-block", opacity: t, transform: `translate(${dx * (1 - t)}px, ${dy * (1 - t)}px) rotate(${(1 - t) * (i % 2 ? 24 : -24)}deg)`, filter: `blur(${v * 10 + (1 - t) * 4}px)` }}>
+            <span
+              key={i}
+              style={{
+                display: "inline-block",
+                fontFamily: proof ? serif : display,
+                fontStyle: proof ? "italic" : "normal",
+                fontWeight: proof ? 400 : 600,
+                letterSpacing: proof ? "-0.01em" : "-0.045em",
+                fontSize: proof ? size * 0.9 : undefined,
+                color: proof ? C.accent : C.ink,
+                opacity: t,
+                transform: `translate(${dx * (1 - t)}px, ${dy * (1 - t)}px) rotate(${(1 - t) * (i % 2 ? 24 : -24)}deg)`,
+                filter: `blur(${v * 10 + (1 - t) * 4}px)`,
+              }}
+            >
               {ch}
             </span>
           );
         })}
       </div>
-      {showTag && null}
     </div>
   );
 };

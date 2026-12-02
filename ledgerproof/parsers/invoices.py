@@ -1,4 +1,4 @@
-"""Invoice / receipt parser for text PDFs and .txt files."""
+"""Invoice / receipt parser for text PDFs and .txt files; scans and photos go through ``ocr.py``."""
 
 from __future__ import annotations
 
@@ -6,9 +6,11 @@ import re
 from pathlib import Path
 
 from ..models import Document, Evidence, QuarantineItem
+from . import ocr
 from .common import parse_amount, parse_date
 
 DEFAULT_BUSINESS = "Studio Nomad"
+SUPPORTED_EXT = {".pdf", ".txt"} | ocr.IMAGE_EXT
 NUM_RE = re.compile(r"^\s*(Invoice|Receipt)\s+No\s*[:#]\s*(\S+)", re.I | re.M)
 DATE_RE = re.compile(r"^\s*Date\s*:\s*(\S+)", re.I | re.M)
 VENDOR_RE = re.compile(r"^\s*Vendor\s*:\s*(.+?)\s*$", re.I | re.M)
@@ -38,17 +40,33 @@ def parse_documents(folder: Path, business_name: str | None = None) -> tuple[lis
     if not folder.is_dir():
         return docs, q
     pending: list[dict] = []
-    files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in (".pdf", ".txt"))
+    files = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in SUPPORTED_EXT)
+    cache_path = ocr.cache_path_for(folder)
     for p in files:
         rel = f"{folder.name}/{p.name}" if folder.name == "invoices" else p.name
+        ocr_locator = None
         try:
             if p.stat().st_size == 0:
                 q.append(QuarantineItem(rel, "file", "empty file (0 bytes)"))
                 continue
-            text = _read_text(p)
+            is_image = p.suffix.lower() in ocr.IMAGE_EXT
+            text = "" if is_image else _read_text(p)
         except Exception as exc:  # noqa: BLE001 - dirty input must never crash
             q.append(QuarantineItem(rel, "file", f"unreadable document: {type(exc).__name__}: {exc}"[:200]))
             continue
+        if is_image or (p.suffix.lower() == ".pdf" and ocr.pdf_is_scanned(text)):
+            # photo / scan / image-only PDF: Claude vision (live or cached), optional tesseract, else quarantine
+            try:
+                out = ocr.extract_document(p, rel, cache_path)
+            except Exception as exc:  # noqa: BLE001
+                out = QuarantineItem(rel, "file", f"scanned document: OCR failed: {type(exc).__name__}: {exc}"[:200])
+            if isinstance(out, QuarantineItem):
+                q.append(out)
+                continue
+            if isinstance(out, dict):
+                pending.append(out)
+                continue
+            text, ocr_locator = out                      # tesseract text -> the normal text parser below
         if not text.strip():
             q.append(QuarantineItem(rel, "page 1", "no extractable text"))
             continue
@@ -71,7 +89,10 @@ def parse_documents(folder: Path, business_name: str | None = None) -> tuple[lis
             day = None
         vm, bm = VENDOR_RE.search(text), BILL_RE.search(text)
         quote = tm.group(0).strip()
-        locator = "page 1" if p.suffix.lower() == ".pdf" else f"line {text[:tm.start()].count(chr(10)) + 1}"
+        if ocr_locator:
+            locator = ocr_locator
+        else:
+            locator = "page 1" if p.suffix.lower() == ".pdf" else f"line {text[:tm.start()].count(chr(10)) + 1}"
         pending.append(dict(number=number, kind=kind, day=day, amount=amount, cur=tm.group(2).upper(),
                             vendor=vm.group(1) if vm else "", bill=bm.group(1) if bm else "",
                             ev=Evidence(rel, locator, quote), rel=rel))

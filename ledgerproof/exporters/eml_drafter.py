@@ -2,13 +2,32 @@
 
 from __future__ import annotations
 
+import re
 from email.message import EmailMessage
-from email.utils import format_datetime
+from collections import Counter
+from email.utils import format_datetime, formataddr
 from datetime import datetime, timezone
 from pathlib import Path
 
 from ..models import CloseResult
 from ._common import STATUS_RU, counts, money, transactions
+
+
+NEUTRAL_BUSINESS = "Your business"
+NEUTRAL_SENDER = "owner@example.invalid"
+
+
+def business_name(result: CloseResult) -> str:
+    """Who signs the drafts: the seller on the run's own sales invoices (direction == "in" -> vendor is the
+    business). No sales invoice -> a neutral placeholder, never a name from someone else's data."""
+    names = Counter()
+    for d in result.inputs.documents:
+        name = re.sub(r"[\x00-\x1f\x7f]+", " ", d.vendor or "").strip() if d.direction == "in" else ""
+        if name:
+            names[name] += 1
+    if not names:
+        return NEUTRAL_BUSINESS
+    return sorted(names, key=lambda n: (-names[n], n))[0][:80]
 
 
 def _msg(sender: str, to: str, subject: str, body: str) -> EmailMessage:
@@ -28,8 +47,11 @@ def _write(folder: Path, name: str, msg: EmailMessage) -> Path:
     return p
 
 
-def export_drafts(result: CloseResult, folder: Path, sender: str = "studio.nomad@example.kz") -> list[Path]:
+def export_drafts(result: CloseResult, folder: Path, sender: str | None = None) -> list[Path]:
     folder = Path(folder)
+    biz = business_name(result)
+    if sender is None:      # placeholder address (RFC 2606 .invalid); the display name is the inferred business
+        sender = NEUTRAL_SENDER if biz == NEUTRAL_BUSINESS else formataddr((biz, NEUTRAL_SENDER))
     folder.mkdir(parents=True, exist_ok=True)
     txs = {t.id: t for t in transactions(result)}
     out: list[Path] = []
@@ -47,12 +69,12 @@ def export_drafts(result: CloseResult, folder: Path, sender: str = "studio.nomad
                     + "\n".join(lines) + "\n\n"
                     f"{iss.message}\n\n"
                     "Please investigate, refund the duplicate charge and confirm in writing.\n\n"
-                    "Best regards,\nStudio Nomad\n"
+                    "Best regards,\n" + biz + "\n"
                     "\n--- Русский ---\nЗдравствуйте!\n\n"
                     "В выписке по нашему счёту обнаружено повторное списание одной и той же суммы:\n\n"
                     + "\n".join(lines) + "\n\n"
                     "Просим проверить операции и вернуть дублирующий платёж на наш счёт, "
-                    "а также подтвердить это письменно.\n\nС уважением,\nStudio Nomad\n")
+                    "а также подтвердить это письменно.\n\nС уважением,\n" + biz + "\n")
             key = iss.tx_ids[-1] if iss.tx_ids else "X"
             out.append(_write(folder, f"dispute_duplicate_{key}.eml",
                               _msg(sender, "support@bank.example.kz",
@@ -67,12 +89,12 @@ def export_drafts(result: CloseResult, folder: Path, sender: str = "studio.nomad
                     lines.append(f"- {tid}")
             body = ("Hello,\n\nClosing the month, we could not find an invoice, act or receipt "
                     "for this payment:\n\n" + "\n".join(lines) + "\n\nPlease send a supporting document for our "
-                    "books.\n\nBest regards,\nStudio Nomad\n"
+                    "books.\n\nBest regards,\n" + biz + "\n"
                     "\n--- Русский ---\nЗдравствуйте!\n\n"
                     "При закрытии месяца мы не нашли счёт/акт/чек к следующему платежу:\n\n"
                     + "\n".join(lines) + "\n\n"
                     "Просим прислать подтверждающий документ (счёт, акт или чек) для бухгалтерского учёта.\n\n"
-                    "С уважением,\nStudio Nomad\n")
+                    "С уважением,\n" + biz + "\n")
             key = iss.tx_ids[0] if iss.tx_ids else "X"
             out.append(_write(folder, f"request_document_{key}.eml",
                               _msg(sender, "", f"Document request / Запрос документа ({', '.join(iss.tx_ids)})", body)))
@@ -88,7 +110,7 @@ def export_drafts(result: CloseResult, folder: Path, sender: str = "studio.nomad
             + "".join(f"- {STATUS_RU[s]}: {n}\n" for s, n in c.items())
             + f"Issues: {len(result.issues)}; quarantined inputs: {len(result.inputs.quarantine)}\n"
             + (f"Statement: {st.file}\n" if st else "")
-            + "\nDetails are in monthly_close.xlsx and report.html (no attachments).\n\nBest regards,\nStudio Nomad\n"
+            + "\nDetails are in monthly_close.xlsx and report.html (no attachments).\n\nBest regards,\n" + biz + "\n"
             + "\n--- Русский ---\nИтоги закрытия месяца — в monthly_close.xlsx и report.html.\n")
     out.append(_write(folder, "summary_for_accountant.eml",
                       _msg(sender, "accountant@example.kz", "Month-end close summary / Закрытие месяца", body)))

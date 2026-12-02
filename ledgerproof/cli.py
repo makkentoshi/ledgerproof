@@ -21,12 +21,16 @@ DEFAULT_SAMPLE = ROOT / "sample_data" / "november_close"
 
 def close_month(folder: Path, offline: bool = False, record: bool = False, quiet: bool = False,
                 trace: Path | None = None) -> CloseResult:
+    import os
+    if offline:   # OCR of scans must not call the API either: cache hit or honest quarantine
+        os.environ["LEDGERPROOF_OFFLINE"] = "1"
     inputs = load_inputs(folder)
     e = run_deterministic(inputs)
     stage = ClaudeStage(e, Path(trace) if trace else folder / "cached_trace.json", force_offline=offline, record=record)
     stage.outcome = stage.run()
     result = build_result(e, "offline" if stage.offline else "live")
     result.usage = usage_of(result, stage)
+    _add_ocr_tokens(result, folder)
     if not quiet:
         for entry in result.agent_log:
             mark = {"verified": "✔", "rejected": "✘"}.get(entry.get("status"), "·")
@@ -43,8 +47,27 @@ def usage_of(result: CloseResult, stage: ClaudeStage) -> dict:
     det = sum(1 for t in txs if t.status in ("matched", "duplicate", "internal") and t.id not in agent_tx)
     review = sum(1 for t in txs if t.status in ("missing_document", "unmatched_income"))
     return {"total_txs": total, "deterministic_txs": det, "agent_txs": len(agent_tx), "review_txs": review,
-            "deterministic_pct": round(100 * det / total, 1) if total else 100.0,
-            "agent_stage": getattr(stage, "outcome", ""), **stage.stats}
+            "deterministic_pct": round(100 * det / total, 1) if total else 0.0,
+            "agent_stage": getattr(stage, "outcome", ""), **_with_ocr(stage.stats, result)}
+
+
+def _with_ocr(stats: dict, result: CloseResult) -> dict:
+    out = dict(stats)
+    out["ocr_documents"] = sum(1 for d in result.inputs.documents if "OCR" in (d.evidence.locator or ""))
+    return out
+
+
+def _add_ocr_tokens(result: CloseResult, folder: Path) -> None:
+    """Tokens spent transcribing scans (recorded in <month>/ocr_cache.json) count toward the month's Claude usage."""
+    if not result.usage.get("ocr_documents"):
+        return
+    try:
+        from .parsers import ocr
+        u = ocr.ocr_usage(ocr.cache_path_for(Path(folder)))
+        result.usage["tokens_in"] += u.get("tokens_in", 0)
+        result.usage["tokens_out"] += u.get("tokens_out", 0)
+    except Exception:  # noqa: BLE001 - reporting only
+        pass
 
 
 def cmd_run(a) -> int:
@@ -63,11 +86,18 @@ def cmd_run(a) -> int:
     label = {"verified": "VERIFIED", "explained": "GAP EXPLAINED BY QUARANTINED ROWS — human review needed",
              "not_checkable": "NOT CHECKABLE (statement has no opening/closing balance)", "fail": "FAIL"}[result.balance_state]
     print(f"\nBalance: diff {result.balance_diff} → {label}")
+    sts = result.inputs.statements or []
+    if len(sts) > 1:
+        for x in sts:
+            print(f"  account {x.file} ({x.account_currency}): {x.opening_balance} + transactions − "
+                  f"{x.closing_balance} = {x.balance_diff} → {x.balance_state}")
     u = result.usage
     if u.get("agent_stage") == "offline-no-trace":
         print("Agent stage: OFFLINE — NO MATCHING TRACE for these inputs; open items left for human review")
+    if not u["total_txs"]:
+        print("No transactions could be read from the statement — see the quarantine list; nothing was reconciled.")
     print(f"Python resolved {u['deterministic_txs']}/{u['total_txs']} transactions at 0 tokens "
-          f"({u['deterministic_pct']}%); {u['review_txs']} left for human review; Claude: {u['agent_txs']} linked, {u['verifier_accepts']} accepted, "
+          f"({u['deterministic_pct'] if u['total_txs'] else 'n/a'}%); {u['review_txs']} left for human review; Claude: {u['agent_txs']} linked, {u['verifier_accepts']} accepted, "
           f"{u['verifier_rejects']} rejected, {u['python_vetoes']} Python vetoes; "
           f"{u['llm_calls']} LLM calls, {u['tokens_in'] + u['tokens_out']} tokens")
     for k, p in paths.items():

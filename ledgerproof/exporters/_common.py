@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+
 from ..models import CloseResult, Document, Evidence, Match, Transaction
 
 STATUS_ORDER = ["matched", "duplicate", "missing_document", "unmatched_income", "internal"]
@@ -99,9 +101,12 @@ _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 def safe_cell(v):
     """Neutralise spreadsheet formula injection (CSV/XLSX): untrusted text such as a bank description
-    '=HYPERLINK(...)' must stay text. Numbers, dates and Decimals pass through unchanged."""
-    if isinstance(v, str) and v[:1] in _FORMULA_START:
-        return "'" + v
+    '=HYPERLINK(...)' must stay text. Control characters that openpyxl refuses (NUL etc. from a mis-decoded
+    file -> IllegalCharacterError) are dropped first. Numbers, dates and Decimals pass through unchanged."""
+    if isinstance(v, str):
+        v = ILLEGAL_CHARACTERS_RE.sub("", v)
+        if v[:1] in _FORMULA_START:
+            return "'" + v
     return v
 
 

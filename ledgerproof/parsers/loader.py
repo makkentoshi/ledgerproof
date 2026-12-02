@@ -4,11 +4,54 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..models import Inputs, QuarantineItem
+import re
+from decimal import Decimal
+
+from ..models import Inputs, QuarantineItem, Statement
 from .bank_csv import parse_statement
 from .emails import parse_emails
 from .fx import load_fx_rates
 from .invoices import parse_documents
+
+
+_BANKS = ["Kaspi", "Halyk", "Freedom", "Jusan", "Forte", "BCC", "CenterCredit", "Bereke", "Eurasian", "Home Credit",
+          "RBK", "Altyn", "Shinhan", "Payoneer", "Wise", "Revolut", "Stripe"]
+
+
+def _bank_of(st: Statement) -> str:
+    head = st.file.lower().replace("_", " ")
+    return next((b for b in _BANKS if b.lower() in head), "")
+
+
+def combine_statements(statements: list[Statement]) -> Statement | None:
+    """Several statements in one folder -> each keeps its own account; transaction ids stay unique.
+
+    The first file (sorted by name) keeps its ids (TX001...), so single-statement runs are unchanged;
+    statement N>=2 gets the prefix "S{N}-" (S2-TX001). Returns the value for Inputs.statement: the statement
+    itself for one file, else a merged view of all transactions (balances summed only for one shared currency).
+    """
+    for i, st in enumerate(statements):
+        st.bank = st.bank or _bank_of(st)
+        for t in st.transactions:
+            t.account = st.file
+            if i and not re.match(r"^S\d+-", t.id):
+                t.id = f"S{i + 1}-{t.id}"
+    if not statements:
+        return None
+    if len(statements) == 1:
+        return statements[0]
+    curs = {st.account_currency for st in statements}
+    same = len(curs) == 1
+    have = all(st.opening_balance is not None and st.closing_balance is not None for st in statements)
+    total = (lambda attr: sum((getattr(st, attr) for st in statements), Decimal("0"))) if same and have else None
+    return Statement(
+        file=" + ".join(st.file for st in statements),
+        account_currency=statements[0].account_currency,
+        opening_balance=total("opening_balance") if total else None,
+        closing_balance=total("closing_balance") if total else None,
+        transactions=[t for st in statements for t in st.transactions],
+        bank=", ".join(st.bank for st in statements if st.bank),
+    )
 
 
 def load_inputs(folder: Path, business_name: str | None = None) -> Inputs:
@@ -18,6 +61,7 @@ def load_inputs(folder: Path, business_name: str | None = None) -> Inputs:
     statement = None
     documents, emails, adjustments, fx_rates = [], [], [], {}
 
+    statements: list[Statement] = []
     try:
         cands = sorted(p for p in folder.iterdir() if p.is_file() and not p.name.startswith("~$")
                        and ((p.suffix.lower() == ".csv" and p.name.lower() != "fx_rates.csv")
@@ -25,13 +69,20 @@ def load_inputs(folder: Path, business_name: str | None = None) -> Inputs:
         if not cands:
             quarantine.append(QuarantineItem(str(folder.name), "folder", "no bank statement (.csv/.xlsx) found"))
         for p in cands:
-            if statement is not None:
-                quarantine.append(QuarantineItem(p.name, "file", f"extra statement file ignored (using {statement.file})"))
-                continue
-            statement, q = parse_statement(p)
+            try:
+                st, q = parse_statement(p)
+            except Exception as exc:  # noqa: BLE001
+                st, q = None, [QuarantineItem(p.name, "file", f"statement load failed: {exc}")]
             quarantine += q
+            if st is not None:
+                statements.append(st)
     except Exception as exc:  # noqa: BLE001
         quarantine.append(QuarantineItem("statement", "file", f"statement load failed: {exc}"))
+    if len(statements) > 1 and any(st.transactions for st in statements):
+        for st in [st for st in statements if not st.transactions]:
+            quarantine.append(QuarantineItem(st.file, "file", "no transactions found — not used as a bank statement"))
+        statements = [st for st in statements if st.transactions]
+    statement = combine_statements(statements)
     try:
         documents, q = parse_documents(folder / "invoices", business_name)
         quarantine += q
@@ -48,4 +99,4 @@ def load_inputs(folder: Path, business_name: str | None = None) -> Inputs:
             fx_rates = load_fx_rates(fx_path)
     except Exception as exc:  # noqa: BLE001
         quarantine.append(QuarantineItem("fx_rates.csv", "file", f"fx load failed: {exc}"))
-    return Inputs(statement, documents, emails, adjustments, fx_rates, quarantine)
+    return Inputs(statement, documents, emails, adjustments, fx_rates, quarantine, statements)

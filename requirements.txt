@@ -7,3 +7,6 @@ mcp==1.30.0
 # only needed to regenerate sample_data (scripts/generate_samples.py)
 fpdf2==2.9.0
 streamlit==1.68.0
+# Scanned documents: Pillow (already pulled in by streamlit) opens photos; Claude vision does the OCR.
+# OPTIONAL offline fallback, not required: pytesseract + a tesseract binary with rus/eng language packs.
+# pytesseract==0.3.13

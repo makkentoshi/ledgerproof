@@ -1,0 +1,118 @@
+{
+  "statements": {
+    "01_kaspi_kzt_dec2026.csv": "1124000.00",
+    "02_halyk_kzt_dec2026.xlsx": "122500.00",
+    "03_freedom_usd_dec2026.csv": "2390.00"
+  },
+  "quarantine": [],
+  "tx": {
+    "TX001": "matched",
+    "TX002": "matched",
+    "TX003": "internal",
+    "TX004": "missing_document",
+    "TX005": "matched",
+    "TX006": "internal",
+    "S2-TX001": "internal",
+    "S2-TX002": "matched",
+    "S2-TX003": "matched",
+    "S2-TX004": "internal",
+    "S3-TX001": "matched",
+    "S3-TX002": "matched",
+    "S3-TX003": "matched",
+    "S3-TX004": "internal"
+  },
+  "matches": [
+    {
+      "tx": [
+        "TX001"
+      ],
+      "docs": [
+        "INV-501"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "TX002"
+      ],
+      "docs": [
+        "PH-7701"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "TX003",
+        "S2-TX001"
+      ],
+      "docs": [],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "TX005"
+      ],
+      "docs": [
+        "TD-60311"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "S2-TX002"
+      ],
+      "docs": [
+        "OM-4410"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "S2-TX003"
+      ],
+      "docs": [
+        "INV-SR-12"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "S3-TX001"
+      ],
+      "docs": [
+        "INV-502"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "S3-TX002"
+      ],
+      "docs": [
+        "FG-9120"
+      ],
+      "kind": "exact"
+    },
+    {
+      "tx": [
+        "S3-TX003"
+      ],
+      "docs": [
+        "EUINKZ26-1290"
+      ],
+      "kind": "exact"
+    }
+  ],
+  "issues": [
+    {
+      "kind": "missing_document",
+      "tx": [
+        "TX004"
+      ],
+      "docs": []
+    }
+  ],
+  "expected_balance_diff": "0.00",
+  "diff_explained_by_quarantine": false,
+  "notes": "Three accounts closed together. Invariant must hold per statement. TX003 (Kaspi, out) and S2-TX001 (Halyk, in) are one transfer between own accounts: internal on both sides, one Match with evidence from both files. USD suppliers paid from the USD account match without FX."
+}

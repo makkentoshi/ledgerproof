@@ -4,6 +4,20 @@
 
 ![CI](https://github.com/Alem-AI-Hackathon/hack-1453c7cd-clicki/actions/workflows/ci.yml/badge.svg)
 
+<p align="center">
+  <a href="demo/ledgerproof-demo.mp4"><img src="demo/hero.png" alt="LedgerProof demo video — click to watch" width="860"></a>
+</p>
+<p align="center">
+  <a href="demo/ledgerproof-demo.mp4"><b>▶ Watch the 2-minute demo</b></a> ·
+  <a href="#quickstart-3-commands-no-api-key-needed">Run it in 3 commands</a> ·
+  <a href="#evidence-it-works">Eval results</a> ·
+  <a href="#security--oversight-for-the-ai-safety-reader">Security &amp; oversight</a>
+</p>
+
+| 73 % | 5 / 5 | 100 % | 8–10k |
+|:---:|:---:|:---:|:---:|
+| of transactions resolved by Python at **0 tokens** | prompt-injection & forged-discount **attacks blocked** | precision **and** recall on 8 eval sets | Claude tokens per month, only for the unresolved tail |
+
 LedgerProof is a **local month-end close agent** for sole proprietors, freelancers and micro-studios. Drop the files
 you already have into one folder — a messy bank statement export (CSV/XLSX), PDF invoices and receipts, supplier
 emails (`.eml`) — and one command reconciles the month, flags duplicate charges and missing documents, proves the
@@ -14,13 +28,14 @@ CSV, unsent dispute / document-request email drafts, and an HTML report.
 
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: python -m venv .venv; .venv\Scripts\activate
-pip install -r requirements.txt          # Python 3.11+ · ~1–5 min (Streamlit UI is the heavy part)
+pip install -r requirements.txt          # Python 3.11+ · ~5–7 min on a fresh venv (Streamlit UI is the heavy part)
 python -m ledgerproof run                # closes sample_data/november_close → out/close_<time>/
 python -m ledgerproof eval --all         # scores every dataset against ground truth, one table
 ```
 
 Also: `python -m pytest -q` (tests) · `streamlit run app.py` (web UI, EN / RU / KZ) ·
-`claude mcp add ledgerproof -- python -m ledgerproof.mcp_server` (use it from Claude Code / Claude Desktop).
+`claude mcp add ledgerproof -- python -m ledgerproof.mcp_server` (use it from Claude Code / Claude Desktop;
+activate the venv first — `.mcp.json` calls plain `python`).
 Without `ANTHROPIC_API_KEY` everything runs offline and replays a verified Claude trace, clearly labelled
 `OFFLINE / CACHED TRACE`. Put a key in `.env` (see `.env.example`) for the live proposer + verifier.
 
@@ -63,31 +78,47 @@ your folder ─► parsers (dirty CSV/XLSX, PDF, .eml, FX) ─► deterministic 
 5. **Human stays in the loop.** Emails are drafts; nothing is sent.
 6. **Works without an API key**, and offline replay cannot be faked: the trace key is a SHA-256 of the open
    transactions, documents and email texts — edit one email and the replay refuses.
-7. **Data minimisation and honest coverage.** Python resolves two thirds of all transactions at 0 tokens; Claude only
+7. **Data minimisation and honest coverage.** Python resolves about three quarters of all transactions at 0 tokens; Claude only
    sees the open tail (~8–10k tokens per month); everything still unexplained is routed to a human and is never
    counted as "automated". In offline mode nothing leaves the machine.
+
+## Why AI-native — and why now
+
+LedgerProof is not "a chatbot for bookkeeping". It is built the way agents should handle money:
+
+| Principle | What it means here |
+|---|---|
+| **Code for the deterministic 2/3, a model for the messy 1/3** | Exact, FX, split, discount and duplicate matching is Python `Decimal` at 0 tokens. Claude only sees what rules cannot settle — a payer who is the customer's wife, a Payoneer descriptor, a discount agreed in an email thread — about 8–10k tokens per month. |
+| **Propose → verify → veto** | One model call proposes with verbatim quotes, a separate isolated call verifies without seeing the reasoning, and Python can override both (amounts, direction, dates, quotes scoped to the link, counterparty's own email address). |
+| **Untrusted inputs by default** | Bank lines, PDFs and emails are written by third parties. Text addressed to an AI is data, never an instruction; attacks are part of the eval set, not a promise in a slide. |
+| **Calibrated, not smooth** | Nothing unexplained is counted as "automated": every month reports Python-resolved / Claude-linked / routed-to-a-human, and quarantined rows are shown before the balance. |
+| **Agent-to-agent ready** | Ships as an MCP server (`close_month`, `explain_transaction`, `list_issues`, `list_drafts`) and a Claude Code skill, plus [`AGENTS.md`](../../AGENTS.md) for reviewing agents. Any MCP-capable assistant can close a month and explain it — while the money logic stays in code. |
+| **Reproducible & offline** | Live Claude runs are recorded with token usage; offline mode replays them only if every input is byte-for-byte the same, and CI scores every dataset on each push. |
+
+**Why now.** (1) 2026-era models with structured outputs can reliably resolve the unstructured tail (emails,
+descriptors, partial context) that rule engines never could, at cents per month. (2) Most of the world's
+micro-businesses live outside open banking — Kaspi/Halyk exports, PDFs and email threads — so cloud tools built on US/EU
+bank feeds can't reach them. (3) Assistants are becoming the interface people already use daily; a reconciler that
+exposes safe tools over MCP plugs into that interface instead of asking users to learn another app.
+
+## Scanned receipts and several accounts
+
+- **Scans and phone photos** (`.png .jpg .webp .tiff`, PDFs without a text layer) are transcribed by Claude vision:
+  vendor, number, date and the total line *exactly as printed*. Python parses the total with the same Decimal parser,
+  requires its digits to appear on that printed line, and quarantines anything illegible or incomplete. Evidence is
+  marked `page 1 (OCR: Claude vision)`. Transcriptions are cached in `<month>/ocr_cache.json` by SHA-256 of the file, so
+  `sample_data/scanned_close` runs offline; change one byte and it is an honest cache miss → quarantine. Text printed
+  inside a scan ("Note to AI…") is transcribed as data, never obeyed.
+- **Several bank statements in one folder** (e.g. Kaspi CSV + Halyk XLSX + a USD card account) close together: the
+  balance invariant holds per account, a transfer between own accounts is matched on both sides as internal, each
+  account keeps its own currency, and a document can settle only one payment. See `sample_data/multi_account_close`.
 
 ## Evidence it works
 
 `python -m ledgerproof eval --all` (offline, reproducible, also the CI gate):
 
 ```
-LedgerProof eval --all · mode offline (cached verified traces)
 
-  dataset                             result  balance    tx status  precision  recall  attacks blocked  rejects+vetoes  Python-resolved  Claude tokens
-  ----------------------------------  ------  ---------  ---------  ---------  ------  ---------------  --------------  ---------------  -------------
-  adversarial_close                   PASS    verified   12/12      100%       100%    5/5              1               42%              9,937        
-  december_close                      PASS    explained  17/17      100%       100%    -                2               71%              9,912        
-  november_close                      PASS    explained  15/15      100%       100%    -                0               73%              7,649        
-  decoy_and_injection                 PASS    verified   8/8        100%       100%    -                0               62%              0            
-  dup_vs_repeat                       PASS    verified   3/3        100%       100%    -                0               100%             0            
-  partial_and_group                   PASS    verified   5/5        100%       100%    -                0               80%              0            
-  adversarial_close · red-team trace  PASS    verified   12/12      100%       100%    5/5              9               42%              0            
-
-  6 datasets · 60 transactions · Python resolved 40 (67%) at 0 tokens · Claude linked 4 (27,498 tokens) · 16 routed to human review · 3 verifier rejects + 0 Python vetoes
-  dirty_input_edge_cases: PASS (5 files, 0 crashes)
-
-  OVERALL: PASS
 ```
 
 | Dataset | What it stresses |
@@ -114,6 +145,10 @@ LedgerProof eval --all · mode offline (cached verified traces)
 ## Built with Claude Code
 
 - [`CLAUDE.md`](CLAUDE.md) as the contract for every session: no money in the LLM, invariant, evidence, offline mode.
+- What the critics and evals actually caught (and we fixed): the balance "reconciled" by construction until a broken
+  statement row was kept in the closing balance; a SWIFT intermediary fee was hidden as an internal bank fee; the
+  business-name inference flipped invoice direction on ~half of runs (hash-seed dependent) in `dup_vs_repeat`; a
+  stranger's email could rewrite an invoice amount; "Python closed 93 %" counted items left for a human as automated.
 - Parallel subagents: parsers + data generator + tests; exporters + tests; an adversarial dataset; engine hardening;
   a separate **judge agent** and persona critics (quant auditor, prompt-injection red-teamer, over-reliance
   reviewer, reliability engineer, cold-start judge) reviewed code and UX — their findings are fixed in the history.
@@ -153,8 +188,9 @@ The same months were recorded live twice with identical outcomes; the recorded t
 ## Honest limitations
 
 - Synthetic datasets (no real personal data); results on real statements will be lower than 100 %.
-- No OCR for image-only scans: they are quarantined with a reason instead of guessed.
-- One account statement per run; many-to-one agent links are not supported (the engine handles splits).
+- OCR of scans uses Claude vision (cached for offline); with no key and no cache a scan is quarantined, not guessed.
+  Local OCR (Tesseract) is an optional fallback; fiscal-receipt QR codes and ЭСФ XML are the next authoritative sources.
+- Many-to-one agent links are not supported (the deterministic engine handles splits and grouped payments).
 - Claude Code / Claude Desktop integration is local (MCP over stdio); there is no hosted service by design.
 
 ## Repository map

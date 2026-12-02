@@ -32,6 +32,7 @@ class Transaction:
     original_currency: str | None = None
     status: TxStatus | None = None
     note: str = ""
+    account: str = ""            # statement file this row came from (several statements per run)
 
 
 @dataclass
@@ -108,16 +109,22 @@ class Statement:
     opening_balance: Decimal | None
     closing_balance: Decimal | None
     transactions: list[Transaction]
+    bank: str = ""                          # "Kaspi", "Halyk", ... inferred from the file name/header
+    balance_diff: Decimal | None = None     # per-account invariant, set by the engine
+    balance_state: str = ""                 # verified | explained | not_checkable | fail (per account)
 
 
 @dataclass
 class Inputs:
+    # One statement: that statement. Several statements (multi-account run): a merged read-only view
+    # holding every transaction (balances summed only when all accounts share a currency, else None).
     statement: Statement | None
     documents: list[Document]
     emails: list[EmailMessage]
     adjustments: list[Adjustment]
     fx_rates: dict[tuple[date, str], Decimal]    # (date, "USD") -> KZT per 1 unit
     quarantine: list[QuarantineItem]
+    statements: list[Statement] = field(default_factory=list)   # every bank statement, per account
 
 
 @dataclass

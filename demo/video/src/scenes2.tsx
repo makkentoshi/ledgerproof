@@ -8,11 +8,11 @@ import { UpClose } from "@/components/remocn/up-close";
 import { BeforeAfter } from "@/components/remocn/before-after";
 import { GridMontage } from "@/components/remocn/grid-montage";
 import { AGENT, EVAL_ROWS, INVARIANT } from "./data";
-import { C, GROUND, display, lerp, mono, EXPO } from "./theme";
+import { C, display, lerp, mono, EXPO } from "./theme";
 import { Caption, Ground, Guides, KineticLine, Logo, LogoMark, NamedCursor, SelectBox, Streak, Tilt, TrackPill } from "./kit";
 
 const shot = (n: string) => staticFile(`shots/${n}.png`);
-const brand = { fontFamily: display, accent: C.accent, ink: C.ink, groundParams: GROUND, theme: "dark" as const };
+const brand = { fontFamily: display, accent: C.accent, ink: C.ink, background: "transparent", theme: "light" as const };
 
 /* 1 ─ Open: track + problem, kinetic */
 export const Open: React.FC = () => (
@@ -36,6 +36,7 @@ export const Open: React.FC = () => (
 /* 2 ─ Looks like this: the raw cp1251 export */
 export const Looks: React.FC = () => (
   <AbsoluteFill>
+    <Ground />
     <LooksLikeThis {...brand} lead="Month-end close starts with" word="this" end="." src={shot("raw_csv")} aspect={16 / 9} duration="cp1251" />
     <Caption text="The bank export is cp1251. Open it as UTF-8 and half the descriptions are gone." at={40} />
   </AbsoluteFill>
@@ -69,9 +70,9 @@ export const Meet: React.FC = () => {
 /* 4 ─ The folder: shards → grid */
 export const Folder: React.FC = () => (
   <AbsoluteFill>
+    <Ground />
     <ShardsToGrid
       {...brand}
-      blooms={GROUND.colors}
       images={[shot("bank_csv"), shot("inv_101"), shot("eml_karimov"), shot("corrupted"), shot("eml_newsletter"), shot("inv_aws")]}
       title="november_close"
       status="15 tx · 12 docs · 6 emails"
@@ -101,7 +102,7 @@ export const Command: React.FC = () => {
         ]}
       />
       <div style={{ position: "absolute", left: 120, top: 120, opacity: lerp(frame, 20, 34, 0, 1) }}>
-        <div style={{ fontFamily: mono, fontSize: 40, color: C.ink, background: "rgba(5,11,8,.7)", border: `1.5px solid ${C.accent}`, borderRadius: 12, padding: "12px 22px" }}>
+        <div style={{ fontFamily: mono, fontSize: 40, color: C.ink, background: "#FFFFFF", border: `1.5px solid ${C.accent}`, borderRadius: 12, padding: "12px 22px" }}>
           <span style={{ color: C.accent }}>$ </span>python -m ledgerproof run
         </div>
       </div>
@@ -113,8 +114,10 @@ export const Command: React.FC = () => {
 /* 6 ─ Engine: screenshot tour over the Reconciled sheet */
 export const Engine: React.FC = () => (
   <AbsoluteFill>
+    <Ground />
     <ScreenshotTour
       {...brand}
+      ink="#FFFFFF"
       src={shot("xlsx_reconciled")}
       screenshotWidth={2880}
       screenshotHeight={1800}
@@ -205,6 +208,7 @@ export const Agent: React.FC = () => {
 /* 8 ─ Not a stub: delete the email, the link disappears */
 export const NotStub: React.FC = () => (
   <AbsoluteFill>
+    <Ground />
     <ShotAnswers
       {...brand}
       question="What if we delete the email?"
@@ -241,6 +245,7 @@ export const Balance: React.FC = () => {
 /* 10 ─ Up close: the live formula */
 export const Formula: React.FC = () => (
   <AbsoluteFill>
+    <Ground />
     <UpClose
       {...brand}
       src={shot("xlsx_summary")}
@@ -258,6 +263,7 @@ export const Formula: React.FC = () => (
 /* 11 ─ Before / after */
 export const BeforeAfterScene: React.FC = () => (
   <AbsoluteFill>
+    <Ground />
     <BeforeAfter {...brand} before={shot("bank_csv")} after={shot("xlsx_reconciled")} beforeLabel="Bank export" afterLabel="Reconciled" title="Same month. Reconciled." fit="contain" />
     <Caption text="Every line ends in exactly one status, with file, line and quote behind it." at={30} />
   </AbsoluteFill>
@@ -266,9 +272,10 @@ export const BeforeAfterScene: React.FC = () => (
 /* 12 ─ Outputs montage */
 export const Outputs: React.FC = () => (
   <AbsoluteFill>
+    <Ground />
     <GridMontage
-      groundParams={GROUND}
-      theme="dark"
+      background="transparent"
+      theme="light"
       fontFamily={display}
       accent={C.accent}
       beat={13}

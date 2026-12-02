@@ -4,3 +4,8 @@ __pycache__/
 .pytest_cache/
 out/
 .env
+
+# landing reference images (third-party screenshots, not ours)
+site/refs/
+.wrangler/
+.dev.vars

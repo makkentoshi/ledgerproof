@@ -9,6 +9,7 @@ font = "sans serif"
 
 [server]
 headless = true
+address = "localhost"   # local only: nothing is served to the network
 maxUploadSize = 100
 
 [browser]

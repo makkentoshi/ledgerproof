@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LedgerProof — Close the month. Prove every line.</title>
+<meta name="description" content="A local month-end close agent for freelancers and sole proprietors. Python counts the money in Decimal, Claude proposes only the hard links, an isolated verifier accepts or rejects them against raw quotes.">
+<meta property="og:title" content="LedgerProof — Close the month. Prove every line.">
+<meta property="og:description" content="Bank statement + invoices + supplier emails → one verified month-end close. Every number cites file, line and quote.">
+<meta property="og:image" content="/img/ui_top_after.webp">
+<link rel="icon" href="/img/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=Manrope:wght@700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="sky">
+  <header class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="#top" aria-label="LedgerProof home">
+        <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(6.65 9.77) scale(0.78)"><path d="M9 26 H37 L43.5 32.5 L56 15" stroke="#D6F35B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M9 42 H55" stroke="#D6F35B" stroke-width="7" stroke-linecap="round"/></g></svg>
+        <span>LedgerProof</span>
+      </a>
+      <div class="nav-links">
+        <a href="#how">How it works</a>
+        <a href="#product">Product</a>
+        <a href="#trust">Oversight</a>
+        <a href="#who">Who it's for</a>
+      </div>
+      <a class="pill lime sm" href="#run">Run it locally</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <section class="wrap hero">
+      <span class="chip">Claude Code Build Day Astana · Everyday track · team CLICKI</span>
+      <h1>Close the month.<br>Prove <em>every</em> line.</h1>
+      <p class="lede">A local month-end close agent for freelancers and sole proprietors. Drop in a bank statement, invoice PDFs and supplier emails; get a reconciled month where every number points back to the file, line and quote it came from.</p>
+      <div class="cta">
+        <!-- Replace href with the demo video URL once it is published. -->
+        <a class="pill ink" href="#product">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+          Watch the demo
+        </a>
+        <a class="pill ghost" href="#run">Run it locally</a>
+      </div>
+      <ul class="facts">
+        <li><b>0.00</b><span>balance gap, or the gap is exactly the quarantined rows</span></li>
+        <li><b>11 / 2 / 2</b><span>of 15 transactions: Python / Claude / human</span></li>
+        <li><b>0</b><span>arithmetic done by the LLM</span></li>
+      </ul>
+      <div class="stage-wrap" data-reveal>
+        <div class="stage" id="stage" role="img" aria-label="Animated walkthrough of LedgerProof: a click on Try the November sample opens the close report; the balance card is inspected; the Verification trace tab shows a Claude link with raw evidence that the verifier accepts.">
+          <div class="st-inner" id="stInner">
+            <div class="win">
+              <div class="win-bar"><i></i><i></i><i></i><span class="url">localhost:8501 · LedgerProof</span></div>
+              <div class="win-body">
+                <div class="app" id="app">
+                  <div class="app-nav"><span class="app-brand"><svg viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(6.65 9.77) scale(0.78)"><path d="M9 26 H37 L43.5 32.5 L56 15" stroke="#D6F35B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M9 42 H55" stroke="#D6F35B" stroke-width="7" stroke-linecap="round"/></g></svg>LedgerProof</span><span class="live"><b></b>LIVE · Claude</span></div>
+                  <div class="scr scr-start" id="scrStart">
+                    <h4>Close the month. <em>Prove</em> every line.</h4>
+                    <p class="bar-line w60"></p><p class="bar-line w45"></p>
+                    <button class="try" data-t="try">Try the November sample →</button>
+                    <div class="drop"><span class="bar-line w35"></span><span class="bar-line w70"></span><span class="drop-btn"></span></div>
+                  </div>
+                  <div class="scr scr-report" id="scrReport">
+                    <span class="rchip">Close report · 02.11.2026 – 29.11.2026</span>
+                    <h4>Almost done — <em>6 items need you.</em></h4>
+                    <div class="rcards">
+                      <div class="rc" data-t="balance"><div class="rc-h">Balance invariant <span class="pill-s amber">● EXPLAINED</span></div><div class="rc-n">5 000.00<small> KZT Δ</small></div><p class="rc-p">Gap = 2 quarantined lines</p><div class="tip" id="tip">opening + Σ tx − closing, in <b>Decimal</b></div></div>
+                      <div class="rc rc-split"><div class="rc-h">Deterministic vs LLM <span class="pill-s lime">DECIMAL</span></div><div class="rc-n">73.3%</div><div class="sbar"><i class="a"></i><i class="b"></i><i class="c"></i></div><p class="rc-p">11 Python · 2 Claude · 2 human</p></div>
+                      <div class="rc"><div class="rc-h">Claude links verified <span class="pill-s green">✓ ACCEPT</span></div><div class="rc-n">2<small> / 2</small></div><p class="rc-p">0 rejected · 0 vetoes</p></div>
+                    </div>
+                    <div class="tabs"><span class="tab on" id="tabA">Needs attention · 6</span><span class="tab" id="tabB" data-t="trace">Verification trace</span><span class="tab hide-c">Transactions</span><span class="tab hide-c">Files</span></div>
+                    <div class="panels"><div class="panel panel-a" id="panelA">
+                      <div class="ex"><span class="pill-s red">DUPLICATE</span><span class="bar-line w55"></span></div>
+                      <div class="ex"><span class="pill-s amber">MISSING DOCUMENT</span><span class="bar-line w40"></span></div>
+                    </div>
+                    <div class="panel panel-b" id="panelB">
+                      <div class="tr">
+                        <div class="tr-h"><b>TX011 ↔ INV-202</b><span class="verdict" id="verdict"><span class="v-wait">verifying…</span><span class="v-ok">✓ ACCEPT</span></span></div>
+                        <div class="ev" style="--d:0"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M12 2l8 5H4z"/></svg><span class="ev-k">bank line 15</span><code>21.11.2026;KARIMOVA AIGERIM P2P;180 000,00;KZT</code></div>
+                        <div class="ev" style="--d:1"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg><span class="ev-k">INV-202.pdf · p1</span><code>Total: 180000.00 KZT</code></div>
+                        <div class="ev" style="--d:2"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 5L2 7"/></svg><span class="ev-k">karimov_payment.eml</span><code>“…paid from my wife's card…”</code></div>
+                      </div>
+                    </div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <svg class="cursor" id="cursor" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l14 7.5-6.2 1.6L10 18.5z" fill="#0B0F14" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<section id="how" class="wrap section">
+  <p class="eyebrow" data-reveal>How it works</p>
+  <h2 data-reveal>Each job goes to the part that can be checked.</h2>
+  <div class="glass-grid">
+    <article class="glass g-blue" data-reveal style="--i:0">
+      <span class="g-ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></span>
+      <div class="g-foot"><h3>Python counts<br>the money</h3><p class="g-sub">&gt; Decimal only, zero tokens</p></div>
+    </article>
+    <article class="glass g-sky" data-reveal style="--i:1">
+      <span class="g-ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v4"/><path d="M17 5h4"/></svg></span>
+      <div class="g-foot"><h3>Claude proposes<br>the hard links</h3><p class="g-sub">&gt; quotes its sources verbatim</p></div>
+    </article>
+    <article class="glass g-green" data-reveal style="--i:2">
+      <span class="g-ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg></span>
+      <div class="g-foot"><h3>Verifier<br>disposes</h3><p class="g-sub">&gt; never sees Claude's reasoning</p></div>
+    </article>
+    <article class="glass g-deep" data-reveal style="--i:3">
+      <span class="g-ico"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg></span>
+      <div class="g-foot"><h3>Raw evidence<br>first</h3><p class="g-sub">&gt; file · line · quote</p></div>
+    </article>
+  </div>
+  <div class="g-notes">
+    <p data-reveal style="--i:0">Parsers read dirty CSV/XLSX exports, PDFs and <code>.eml</code>. A deterministic engine matches exact amounts, FX with bank spread, split payments, agreed discounts and duplicates. <span class="mono-i">opening + Σ tx − closing = 0.00</span></p>
+    <p data-reveal style="--i:1">Only the unresolved tail goes to Claude: a payment from a spouse's card, a Payoneer payout for an Upwork invoice. Claude never adds up a number.</p>
+    <p data-reveal style="--i:2">Python re-checks amounts and that every quote literally exists in a file. A separate verifier sees only the link and raw snippets, then accepts or rejects.</p>
+    <p data-reveal style="--i:3">Every conclusion carries <code>Evidence(file, locator, quote)</code>. The UI shows the raw line before any explanation.</p>
+  </div>
+</section>
+
+<section id="product" class="wrap section">
+  <p class="eyebrow" data-reveal>Product</p>
+  <h2 data-reveal>What you see after one run.</h2>
+  <div class="bento gallery">
+    <figure data-reveal class="card shot-card wide">
+      <div class="mini-bar"><i></i><i></i><i></i></div>
+      <img src="/img/ui_attention.webp" loading="lazy" width="1800" height="887" alt="Needs a human panel listing quarantined input, then exceptions: a duplicate Figma charge and missing documents, each with the raw bank line.">
+      <figcaption><b>Needs attention.</b> Quarantine comes first, then each exception with the raw bank line and a ready dispute or document-request draft.</figcaption>
+    </figure>
+    <figure data-reveal class="card shot-card">
+      <div class="mini-bar"><i></i><i></i><i></i></div>
+      <img src="/img/ui_agent_feed.webp" loading="lazy" width="1800" height="887" alt="Agent verification trace: proposer, Python check, isolated verifier, with raw evidence for each accepted link.">
+      <figcaption><b>Verification trace.</b> Raw sources first, then the proposal, then the verdict.</figcaption>
+    </figure>
+    <figure data-reveal class="card shot-card">
+      <div class="mini-bar"><i></i><i></i><i></i></div>
+      <img src="/img/ui_balance.webp" loading="lazy" width="1800" height="887" alt="Balance view with opening balance, sum of transactions and closing balance.">
+      <figcaption><b>Balance invariant.</b> Opening, Σ transactions, closing, computed in Decimal.</figcaption>
+    </figure>
+    <figure data-reveal class="card shot-card">
+      <div class="mini-bar"><i></i><i></i><i></i></div>
+      <img src="/img/ui_start.webp" loading="lazy" width="1800" height="887" alt="Start screen where you pick the folder of statements, invoices and emails.">
+      <figcaption><b>Start.</b> Point it at a folder. Inputs are never modified.</figcaption>
+    </figure>
+    <figure data-reveal class="card shot-card">
+      <div class="mini-bar"><i></i><i></i><i></i></div>
+      <img src="/img/ui_files.webp" loading="lazy" width="1800" height="887" alt="Output files: Excel close with formulas, accounting CSV, email drafts and HTML report.">
+      <figcaption><b>Files.</b> XLSX with live formulas, accounting CSV, unsent <code>.eml</code> drafts, HTML report.</figcaption>
+    </figure>
+  </div>
+
+  <div class="issues">
+    <div class="issue" data-reveal><span class="ico red"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></span><div><b>Duplicate</b><span>Same charge twice. Drafts a refund request.</span></div></div>
+    <div class="issue" data-reveal><span class="ico amber"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/><path d="m9.5 12.5 5 5"/><path d="m14.5 12.5-5 5"/></svg></span><div><b>Missing document</b><span>Payment with no invoice or receipt. Drafts a request.</span></div></div>
+    <div class="issue" data-reveal><span class="ico blue"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 18V6"/></svg></span><div><b>Unpaid</b><span>Invoice issued, no money in the bank yet.</span></div></div>
+    <div class="issue" data-reveal><span class="ico red"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11.9" r="2"/><path d="M6.7 3.4c-.9 2.5 0 5.2 2.2 6.7C6.5 9 3.7 9.6 2 11.6"/><path d="m8.9 10.1 1.4.8"/><path d="M17.3 3.4c.9 2.5 0 5.2-2.2 6.7 2.4-1.2 5.2-.6 6.9 1.5"/><path d="m15.1 10.1-1.4.8"/><path d="M16.7 20.8c-2.6-.4-4.6-2.6-4.7-5.3-.2 2.6-2.1 4.8-4.7 5.2"/><path d="M12 13.9v1.6"/><path d="M13.5 5.4c-1-.2-2-.2-3 0"/><path d="M17 16.4c.7-.7 1.2-1.6 1.5-2.5"/><path d="M5.5 13.9c.3.9.8 1.8 1.5 2.5"/></svg></span><div><b>Quarantine</b><span>Broken row or empty file. Excluded and shown, never guessed.</span></div></div>
+  </div>
+</section>
+
+<section id="trust" class="wrap section">
+  <p class="eyebrow" data-reveal>Human oversight</p>
+  <h2 data-reveal>Built so you can check it, not so you trust it.</h2>
+  <div class="bento trust">
+    <article data-reveal class="card quote-card">
+      <h3>Every number cites its source</h3>
+      <p>Each conclusion carries evidence: file name, line or page, and the quoted text. If a quote isn't literally in the file, the link is vetoed.</p>
+      <div class="evidence">
+        <div class="ev-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="M12 2l8 5H4z"/></svg>bank_statement_nov2026.csv · line 19</div>
+        <div class="ev-body">29.11.2026;PAYONEER*UPWORK 8812;244 925,00;KZT;500,00;USD</div>
+        <div class="ev-head"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h6"/></svg>invoices/INV-204.pdf · page 1</div>
+        <div class="ev-body">Total: 500.00 USD</div>
+      </div>
+    </article>
+    <article data-reveal class="card split-card">
+      <h3>Deterministic vs LLM</h3>
+      <div class="big">11 <small>/</small> 2 <small>/</small> 2 <small>of 15</small></div>
+      <div class="bar" role="img" aria-label="11 resolved by Python, 2 linked by Claude, 2 routed to human review"><i style="flex:11"></i><i class="b" style="flex:2"></i><i class="o" style="flex:2"></i></div>
+      <ul class="legend">
+        <li><i></i>11 resolved by Python, 0 tokens</li>
+        <li><i class="b"></i>2 linked by Claude, both verified</li>
+        <li><i class="o"></i>2 routed to a human</li>
+      </ul>
+    </article>
+    <article data-reveal class="card q-card">
+      <span class="ico red"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="11.9" r="2"/><path d="M6.7 3.4c-.9 2.5 0 5.2 2.2 6.7C6.5 9 3.7 9.6 2 11.6"/><path d="m8.9 10.1 1.4.8"/><path d="M17.3 3.4c.9 2.5 0 5.2-2.2 6.7 2.4-1.2 5.2-.6 6.9 1.5"/><path d="m15.1 10.1-1.4.8"/><path d="M16.7 20.8c-2.6-.4-4.6-2.6-4.7-5.3-.2 2.6-2.1 4.8-4.7 5.2"/><path d="M12 13.9v1.6"/><path d="M13.5 5.4c-1-.2-2-.2-3 0"/><path d="M17 16.4c.7-.7 1.2-1.6 1.5-2.5"/><path d="M5.5 13.9c.3.9.8 1.8 1.5 2.5"/></svg></span>
+      <h3>Quarantine is never hidden</h3>
+      <p>Bad rows and unreadable files are excluded with a reason and listed first. If the balance doesn't reach 0.00, the report says the gap is exactly the quarantined rows, and asks a human.</p>
+    </article>
+    <article data-reveal class="card q-card">
+      <span class="ico blue"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
+      <h3>Local, and nothing is sent</h3>
+      <p>Runs on your machine. Email drafts stay unsent until you send them. Without an API key it runs offline and replays a verified trace, clearly labelled.</p>
+    </article>
+  </div>
+</section>
+
+<section id="who" class="wrap section">
+  <p class="eyebrow" data-reveal>Who it's for</p>
+  <h2 data-reveal>Freelancers and sole proprietors in Kazakhstan.</h2>
+  <div class="bento who">
+    <article data-reveal class="card">
+      <p class="who-lede">Xero and QuickBooks have no bank feeds for local banks. So every month you export a statement, collect PDFs and emails, and reconcile by hand, or pay a bookkeeper to do it.</p>
+      <div class="avs" aria-label="Banks and payment platforms">
+        <span><i class="av av-logo" style="background:#F14635"><img src="/img/brands/kaspi.svg" alt="" width="30" height="30"></i>Kaspi</span>
+        <span><i class="av av-wide" style="background:#00805F"><img src="/img/brands/halyk.svg" alt="" width="34" height="12"></i>Halyk</span>
+        <span><i class="av av-logo" style="background:#fff;box-shadow:inset 0 0 0 1px #E3E8EF"><img src="/img/brands/freedom.svg" alt="" width="16" height="18"></i>Freedom</span>
+        <span><i class="av" style="background:#FF4800"><img src="/img/brands/payoneer.svg" alt="" width="18" height="18"></i>Payoneer</span>
+        <span><i class="av" style="background:#14A800"><img src="/img/brands/upwork.svg" alt="" width="18" height="18"></i>Upwork</span>
+        <span><i class="av" style="background:#635BFF"><img src="/img/brands/stripe.svg" alt="" width="18" height="18"></i>Stripe</span>
+      </div>
+      <div class="avs avs-ai" aria-label="AI tools">
+        <span><i class="av" style="background:#D97757"><img src="/img/brands/claude.svg" alt="" width="18" height="18"></i>Claude</span>
+        <span><i class="av" style="background:#10A37F"><img src="/img/brands/openai.svg" alt="" width="18" height="18"></i>OpenAI</span>
+        <span><i class="av" style="background:#4285F4"><img src="/img/brands/gemini.svg" alt="" width="18" height="18"></i>Gemini</span>
+        <span><i class="av" style="background:#FA520F"><img src="/img/brands/mistral.svg" alt="" width="18" height="18"></i>Mistral</span>
+      </div>
+      <div class="curs" aria-label="Currencies">
+        <span class="cur" style="background:#DBEAFE;color:#1D4ED8"><b>₸</b>KZT</span>
+        <span class="cur" style="background:#DCFCE7;color:#15803D"><b>$</b>USD</span>
+        <span class="cur" style="background:#EDE9FE;color:#6D28D9"><b>€</b>EUR</span>
+      </div>
+    </article>
+    <article data-reveal class="card dark">
+      <h3>Multi-currency, as banks actually export it</h3>
+      <p>Semicolon CSVs, comma decimals, spaces in thousands, Cyrillic descriptions, an original-currency column next to KZT. FX is matched with the bank's spread, in Decimal.</p>
+    </article>
+  </div>
+</section>
+
+<section id="run" class="wrap section">
+  <div class="card run" data-reveal>
+    <div>
+      <p class="eyebrow" data-reveal>Run it locally</p>
+      <h2 data-reveal>Three commands. No API key needed.</h2>
+      <p>Python 3.11+. Without a key it replays a verified Claude trace; add <code>ANTHROPIC_API_KEY</code> for the live proposer and verifier. Also ships a Streamlit UI and an MCP server for Claude Code.</p>
+      <a class="pill ink" href="https://github.com/Alem-AI-Hackathon/hack-1453c7cd-clicki">View the repository</a>
+    </div>
+    <pre class="term"><code><span class="c"># install</span>
+pip install -r requirements.txt
+<span class="c"># close the sample month → out/close_&lt;time&gt;/</span>
+python -m ledgerproof run
+<span class="c"># score every dataset against ground truth</span>
+python -m ledgerproof eval --all
+<span class="c"># optional: web UI</span>
+streamlit run app.py</code></pre>
+  </div>
+</section>
+
+<section class="closing">
+  <div class="wrap closing-in">
+    <span class="eyebrow-pill" data-reveal>Close your month</span>
+    <h2 class="closing-h" data-reveal>Built for <em>freelancers</em><br>who need <em>proof.</em></h2>
+    <p data-reveal>Local, open, and checkable line by line. Run the November sample in three commands.</p>
+    <a class="pill blue" data-reveal href="https://github.com/Alem-AI-Hackathon/hack-1453c7cd-clicki">Get the build <span aria-hidden="true">↗</span></a>
+    <img class="closing-art" data-reveal src="/img/landing-hero.webp" width="1536" height="864" loading="lazy" alt="">
+  </div>
+</section>
+
+<footer class="big-foot">
+  <div class="wrap foot-top">
+    <div class="foot-brand">
+      <span class="foot-logo"><span class="tile-s"><svg viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(6.65 9.77) scale(0.78)"><path d="M9 26 H37 L43.5 32.5 L56 15" stroke="#D6F35B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M9 42 H55" stroke="#D6F35B" stroke-width="7" stroke-linecap="round"/></g></svg></span>LedgerProof</span>
+      <p>Month-end close you can prove.</p>
+    </div>
+    <nav class="foot-cols" aria-label="Footer">
+      <div><h4>Product</h4><a href="#how">How it works</a><a href="#product">Verification trace</a><a href="#top">Demo video</a><a href="https://github.com/Alem-AI-Hackathon/hack-1453c7cd-clicki">GitHub</a></div>
+      <div><h4>Built at</h4><span>Claude Code Build Day Astana 2026</span><span>Team CLICKI</span></div>
+      <div><h4>Legal</h4><span>Local-first</span><span>No data leaves your machine</span></div>
+    </nav>
+    <div class="foot-get"><h4>Get the build</h4><p>Python 3.11+, no API key needed for the demo.</p><a class="pill white" href="https://github.com/Alem-AI-Hackathon/hack-1453c7cd-clicki">Open on GitHub</a></div>
+  </div>
+  <div class="giant" aria-hidden="true"><span class="tile-xl"><svg viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(6.65 9.77) scale(0.78)"><path d="M9 26 H37 L43.5 32.5 L56 15" stroke="#D6F35B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M9 42 H55" stroke="#D6F35B" stroke-width="7" stroke-linecap="round"/></g></svg></span><span class="giant-word">LedgerProof</span></div>
+</footer>
+<script src="/app.js" defer></script>
+</body>
+</html>

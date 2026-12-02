@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from html import escape as e
+from decimal import Decimal
 from pathlib import Path
 
 from ..models import CloseResult
@@ -21,6 +22,7 @@ h1{font-size:22px;margin:0}h2{font-size:18px;margin:28px 0 10px}
 .live{background:var(--okbg);color:var(--ok)}.offline{background:var(--warnbg);color:var(--warn)}
 .inv{border-radius:14px;padding:20px;font-size:24px;font-weight:700;margin-bottom:14px}
 .inv small{display:block;font-size:13px;font-weight:400;margin-top:4px}
+.inv .acct{display:block;margin-top:3px;overflow-wrap:anywhere}
 .inv.ok{background:var(--okbg);color:var(--ok)}.inv.fail{background:var(--badbg);color:var(--bad)}
 .inv.warn{background:var(--warnbg);color:var(--warn)}
 .human{background:var(--card);border:2px solid var(--warn);border-radius:14px;padding:14px 16px;margin-bottom:14px}
@@ -117,6 +119,22 @@ def _how_line(result: CloseResult) -> str:
             f"({tokens:,} tokens) · {e(str(u.get('review_txs', 0)))} routed to human review</p>")
 
 
+def _accounts_lines(sts) -> str:
+    """One balance line per bank statement: opening + transactions - closing = diff, and its state."""
+    rows = []
+    for x in sts:
+        total = sum((t.amount for t in x.transactions), Decimal("0"))
+        diff = getattr(x, "balance_diff", None)
+        state = getattr(x, "balance_state", "") or ""
+        mark = "✔" if state == "verified" else ("⚠" if state in ("explained", "not_checkable") else "✘")
+        bank = f"{e(x.bank)} · " if getattr(x, "bank", "") else ""
+        rows.append(f"<span class='acct'>{mark} {bank}<b>{e(x.file)}</b> ({e(x.account_currency)}, "
+                    f"{len(x.transactions)} rows): {e(money(x.opening_balance) or 'N/A')} + ({e(money(total))}) − "
+                    f"{e(money(x.closing_balance) or 'N/A')} = {e(money(diff) if diff is not None else 'N/A')} "
+                    f"· {e(state or 'n/a')}</span>")
+    return "".join(rows)
+
+
 def export_html(result: CloseResult, path: Path) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -139,10 +157,13 @@ def export_html(result: CloseResult, path: Path) -> Path:
     h.append("</section>")
 
     cls, text = _banner(result)
-    h.append(f"<div class='inv {cls}'>{text}<small>"
-             + (f"Opening {e(money(st.opening_balance) or 'N/A')} + transactions = closing "
-                f"{e(money(st.closing_balance) or 'N/A')} ({e(st.account_currency)})" if st else "No statement")
-             + "</small></div>")
+    sts = [x for x in (getattr(result.inputs, "statements", None) or [st]) if x is not None]
+    if len(sts) > 1:
+        small = f"Balance checked separately for each of {len(sts)} accounts:" + _accounts_lines(sts)
+    else:
+        small = (f"Opening {e(money(st.opening_balance) or 'N/A')} + transactions = closing "
+                 f"{e(money(st.closing_balance) or 'N/A')} ({e(st.account_currency)})" if st else "No statement")
+    h.append(f"<div class='inv {cls}'>{text}<small>{small}</small></div>")
     h.append("<div class='cards'>" + "".join(
         f"<div class='card'><b>{c[s]}</b><span>{e(STATUS_LABELS[s])}</span></div>" for s in STATUS_ORDER)
         + f"<div class='card'><b>{len(result.issues)}</b><span>Issues</span></div>"

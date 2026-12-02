@@ -21,6 +21,11 @@ INTERNAL_PATTERNS = [
     r"(комисси\w*|плата) за (обслуживани\w*|ведение) (сч[её]т|карт|пакет)", r"обслуживани\w* (сч[её]та|карты|пакета)",
     r"собственн\w* (счет|депозит)", r"перевод на собственн", r"own account", r"между своими",
 ]
+# Wording of a transfer between the owner's own accounts (used only to pair two of OUR statements)
+TRANSFER_PATTERNS = [r"перев\w*", r"transfer", r"пополнени\w*", r"аударым", r"аудару", r"own account",
+                     r"собственн\w*", r"между сво\w*", r"(со|на) сво\w* (сч[её]т|карт)", r"с карты на карту",
+                     r"card to card", r"top[- ]?up"]
+TRANSFER_DAYS = 3
 # Kazakhstan sole-proprietor taxes and social payments: paid to the state, no supplier document needed
 TAX_PATTERNS = [r"\bопв\b", r"\bво\s?смс\b", r"\bвосмс\b", r"\bсо\b.*социальн", r"социальн\w* отчислен",
                 r"пенсионн\w* взнос", r"\bипн\b", r"индивидуальн\w* подоходн", r"\bкбк\b", r"\bкнп\s*9\d\d\b"]
@@ -87,6 +92,11 @@ def is_internal(tx: Transaction) -> bool:
     return any(re.search(p, d) for p in INTERNAL_PATTERNS)
 
 
+def is_transfer_wording(tx: Transaction) -> bool:
+    d = tx.description.lower()
+    return is_internal(tx) or any(re.search(p, d) for p in TRANSFER_PATTERNS)
+
+
 def is_tax(tx: Transaction) -> bool:
     d = tx.description.lower()
     return any(re.search(p, d) for p in TAX_PATTERNS)
@@ -125,6 +135,10 @@ class Engine:
         self.inp = inputs
         self.st = inputs.statement
         self.cur = self.st.account_currency if self.st else "KZT"
+        # every bank statement of the run; one statement -> [statement] (behaviour identical to single-account)
+        self.statements = [x for x in (inputs.statements or [self.st]) if x is not None]
+        self.multi = len(self.statements) > 1
+        self.acct = {t.id: x for x in self.statements for t in x.transactions}
         self.log: list[dict] = []
         # document ids must be unique: a re-sent copy of INV-1 becomes "INV-1#2" (dedupe_documents flags it)
         seen_ids: dict[str, int] = {}
@@ -151,12 +165,22 @@ class Engine:
     def txs(self) -> list[Transaction]:
         return self.st.transactions if self.st else []
 
+    def cur_of(self, tx: Transaction) -> str:
+        """Account currency of the statement this transaction belongs to."""
+        x = self.acct.get(tx.id)
+        return x.account_currency if x else self.cur
+
+    def where(self, tx: Transaction) -> str:
+        """' [file]' suffix naming the statement file — only when the run has several statements."""
+        return f" [{self.acct[tx.id].file}]" if self.multi and tx.id in self.acct else ""
+
     def open_txs(self) -> list[Transaction]:
         return [t for t in self.txs() if t.status is None]
 
     def amount_check(self, tx: Transaction, docs: list[Document]) -> tuple[bool, str, Decimal | None, Decimal]:
         """Can these documents explain this transaction's amount? Returns (ok, why, fx_rate, difference)."""
         target = abs(tx.amount)
+        cur = self.cur_of(tx)
         if not docs:
             return False, "no documents", None, target
         curs = {d.currency for d in docs}
@@ -164,10 +188,10 @@ class Engine:
             return False, "documents in different currencies", None, target
         doc_cur = curs.pop()
         total = sum((self.effective[d.id] for d in docs), Decimal("0"))
-        if doc_cur == self.cur:
+        if doc_cur == cur:
             diff = q(target - total)
             ok = abs(diff) <= CENT
-            return ok, f"{q(total)} {doc_cur} vs paid {q(target)} {self.cur}", None, diff
+            return ok, f"{q(total)} {doc_cur} vs paid {q(target)} {cur}", None, diff
         if tx.original_currency == doc_cur and tx.original_amount is not None:
             orig = abs(tx.original_amount)
             ok = q(orig) == q(total)
@@ -180,7 +204,7 @@ class Engine:
         spread = (target - converted) / converted if converted else Decimal("1")
         # paying: bank sells above the official rate (spread >= 0); receiving: bank buys below it (spread <= 0)
         ok = (Decimal("0") <= spread <= FX_SPREAD_MAX) if tx.amount < 0 else (-FX_SPREAD_MAX <= spread <= Decimal("0"))
-        return ok, f"{q(total)} {doc_cur} x {rate} = {converted} {self.cur}, paid {q(target)} (spread {spread:.2%})", rate, q(target - converted)
+        return ok, f"{q(total)} {doc_cur} x {rate} = {converted} {cur}, paid {q(target)} (spread {spread:.2%})", rate, q(target - converted)
 
     def date_ok(self, tx: Transaction, doc: Document) -> bool:
         return doc.date is None or (tx.date - DATE_BEFORE <= doc.date <= tx.date + DATE_AFTER)
@@ -229,6 +253,37 @@ class Engine:
             self.issues.append(Issue("amount_mismatch", [], [d.id], why, [a.evidence]))
             self.say("engine", why, "rejected")
 
+    def cross_transfers(self) -> None:
+        """Money out of one own account and the same amount into another own account (same currency, within
+        TRANSFER_DAYS, transfer wording on at least one side) -> both rows `internal`, one Match with evidence
+        from both statement files. Runs only when the folder has several statements."""
+        if not self.multi:
+            return
+        for a in self.open_txs():
+            if a.amount >= 0 or a.status is not None:
+                continue
+            best = None
+            for b in self.open_txs():
+                if (b.amount <= 0 or b.status is not None or self.acct.get(b.id) is self.acct.get(a.id)
+                        or self.cur_of(a) != self.cur_of(b) or q(b.amount) != q(-a.amount)
+                        or abs((b.date - a.date).days) > TRANSFER_DAYS
+                        or not (is_transfer_wording(a) or is_transfer_wording(b))):
+                    continue
+                score = abs((b.date - a.date).days) - (2 if is_transfer_wording(a) and is_transfer_wording(b) else 0)
+                if best is None or score < best[0]:
+                    best = (score, b)
+            if not best:
+                continue
+            b = best[1]
+            fa, fb = self.acct[a.id].file, self.acct[b.id].file
+            why = (f"transfer between own accounts: {q(-a.amount)} {self.cur_of(a)} out of {fa} ({a.id}, {a.date}) "
+                   f"= in to {fb} ({b.id}, {b.date})")
+            self.matches.append(Match([a.id, b.id], [], "exact", why, [a.evidence, b.evidence], status="verified"))
+            a.status = b.status = "internal"
+            a.note = f"transfer to own account {fb} ({b.id}) — no document needed"
+            b.note = f"transfer from own account {fa} ({a.id}) — no document needed"
+            self.say("engine", f"{a.id} ↔ {b.id} — {why}", "verified")
+
     def mark_internal(self) -> None:
         for t in self.open_txs():
             # bank-fee wording also appears inside SWIFT income narratives ("correspondent bank fee deducted"):
@@ -264,7 +319,7 @@ class Engine:
                         best = (score, d, why, rate, diff)
             if best:
                 _, d, why, rate, diff = best
-                kind = "adjusted" if d.id in self.adj_evidence else ("fx" if d.currency != self.cur else "exact")
+                kind = "adjusted" if d.id in self.adj_evidence else ("fx" if d.currency != self.cur_of(t) else "exact")
                 self.link([t], [d], kind, why, rate, diff)
                 self.say("engine", f"{t.id} ↔ {d.id} ({kind}): {why}", "verified")
 
@@ -275,7 +330,7 @@ class Engine:
                 continue
             for o in matched:
                 if (o.amount == t.amount and name_tokens(o.description) == name_tokens(t.description)
-                        and abs((o.date - t.date).days) <= 2):
+                        and abs((o.date - t.date).days) <= 2 and self.acct.get(o.id) is self.acct.get(t.id)):
                     t.status = "duplicate"
                     t.note = f"repeat of charge {o.id}"
                     self.issues.append(Issue("duplicate_charge", [t.id, o.id], [],
@@ -321,10 +376,9 @@ class Engine:
     def multi_payments(self) -> None:
         """One document paid in 2-3 instalments (prepayment + balance)."""
         for d in list(self.docs()):
-            if d.currency != self.cur:
-                continue
             sign = -1 if d.direction == "out" else 1
             cands = [t for t in self.open_txs() if (t.amount < 0) == (sign < 0) and self.date_ok(t, d)
+                     and self.cur_of(t) == d.currency
                      and (mentions_doc(t.description, d.number) or names_match(t.description, d.counterparty or d.vendor))]
             for k in (2, 3):
                 hit = next((c for c in combinations(cands, k)
@@ -345,7 +399,7 @@ class Engine:
                 named = mentions_doc(t.description, d.number)
                 if not (named or names_match(t.description, d.counterparty or d.vendor)):
                     continue
-                if d.currency == self.cur:
+                if d.currency == self.cur_of(t):
                     paid = abs(t.amount)
                 elif t.original_currency == d.currency and t.original_amount is not None:
                     paid = abs(t.original_amount)       # compare in the invoice currency (e.g. SWIFT fee deducted)
@@ -358,7 +412,7 @@ class Engine:
                 if abs(gap) <= due * Decimal("0.05"):
                     kind = "underpayment" if gap < 0 else "overpayment"
                     msg = (f"Amount mismatch: {t.id} {paid} vs {d.id} {due} {d.currency} ({kind} {abs(gap)}"
-                           f"{', likely an intermediary bank fee' if d.currency != self.cur and gap < 0 else ''}) "
+                           f"{', likely an intermediary bank fee' if d.currency != self.cur_of(t) and gap < 0 else ''}) "
                            "— please review, not linked automatically")
                 elif gap < 0 and named:
                     msg = (f"Partial payment: {t.id} paid {paid} of {due} {d.currency} on {d.id}, "
@@ -370,18 +424,43 @@ class Engine:
                 self.say("engine", f"{t.id} ≈ {d.id}: {msg}", "rejected")
                 break
 
+    def undocumented_duplicates(self) -> None:
+        """Same charge twice (amount, normalised descriptor, account, <= 2 days apart) where NEITHER copy has a
+        document — `duplicates()` only fires when one copy is matched. Statuses are not touched (both stay
+        missing_document): the issue only asks a human to check. A monthly repeat (> 2 days apart) is not flagged."""
+        seen: list[Transaction] = []
+        for t in self.txs():
+            if t.status != "missing_document" or t.amount >= 0:
+                continue
+            for o in seen:
+                same_name = (name_tokens(o.description) == name_tokens(t.description) and (
+                    name_tokens(t.description) or o.description.strip().casefold() == t.description.strip().casefold()))
+                if (o.amount == t.amount and same_name and abs((o.date - t.date).days) <= 2
+                        and self.acct.get(o.id) is self.acct.get(t.id)):
+                    t.note = t.note or f"possible repeat of charge {o.id} — check"
+                    self.issues.append(Issue(
+                        "duplicate_charge", [t.id, o.id], [],
+                        f"Possible duplicate charge — check: {t.id} ({t.date:%d.%m}) repeats {o.id} ({o.date:%d.%m}), "
+                        f"{t.description}, {t.amount} {t.currency}{self.where(t)}; neither has a supporting document",
+                        [t.evidence, o.evidence], amount=abs(t.amount)))
+                    self.say("engine", f"{t.id} — possible duplicate charge (same as {o.id}, no document for either)",
+                             "rejected")
+                    break
+            seen.append(t)
+
     def finalize(self) -> None:
         self.near_misses()
         for t in self.open_txs():
             if t.amount < 0:
                 t.status = "missing_document"
                 self.issues.append(Issue("missing_document", [t.id], [],
-                                         f"No supporting document: {t.date:%d.%m} {t.description} {t.amount} {t.currency}",
+                                         f"No supporting document: {t.date:%d.%m} {t.description} {t.amount} {t.currency}{self.where(t)}",
                                          [t.evidence], amount=abs(t.amount)))
             else:
                 t.status = "unmatched_income"
                 self.issues.append(Issue("missing_document", [t.id], [],
-                                         f"Income without an invoice: {t.description} {t.amount} {t.currency}", [t.evidence], amount=t.amount))
+                                         f"Income without an invoice: {t.description} {t.amount} {t.currency}{self.where(t)}", [t.evidence], amount=t.amount))
+        self.undocumented_duplicates()
         for d in self.docs():
             label = "Invoice not paid by customer" if d.direction == "in" else "Document present, no payment in statement"
             self.issues.append(Issue("unpaid_document", [], [d.id],
@@ -394,38 +473,61 @@ class Engine:
     def invariant(self) -> tuple[Decimal, bool]:
         if not self.st:
             return Decimal("0"), False
-        total = sum((t.amount for t in self.txs()), Decimal("0"))
-        statuses_ok = all(t.status for t in self.txs())
-        if self.st.opening_balance is None or self.st.closing_balance is None:
-            self.balance_state = "not_checkable"
-            self.say("system", "Statement has no opening/closing balance — balance cannot be checked (NOT CHECKABLE), "
+        if not self.multi:
+            diff, state, ok = self._invariant_one(self.st, "")
+            self.balance_state = state
+            self.st.balance_diff, self.st.balance_state = (None if state == "not_checkable" else diff), state
+            return diff, ok
+        # several accounts: the invariant must hold for EACH statement; the month gets the worst state
+        rank = {"verified": 0, "explained": 1, "not_checkable": 2, "fail": 3}
+        res = []
+        for x in self.statements:
+            diff, state, ok = self._invariant_one(x, f"{x.file}: ")
+            x.balance_diff, x.balance_state = (None if state == "not_checkable" else diff), state
+            res.append((diff, state, ok))
+            if state == "fail":
+                self.issues.append(Issue("amount_mismatch", [], [],
+                                         f"Balance does not reconcile for {x.file}: difference {diff} "
+                                         f"{x.account_currency}. Do not close this month.", amount=abs(diff)))
+        worst = max(res, key=lambda r: rank[r[1]])
+        self.balance_state = worst[1]
+        nonzero = [d for d, _, _ in res if d != 0]
+        diff = worst[0] if worst[0] != 0 else (nonzero[0] if nonzero else Decimal("0"))
+        self.say("system", f"{len(res)} accounts checked separately — month balance: {self.balance_state} "
+                           f"(worst account): " + "; ".join(f"{x.file} {r[1]}" for x, r in zip(self.statements, res)),
+                 "verified" if self.balance_state == "verified" else "rejected")
+        return diff, all(r[2] for r in res)
+
+    def _invariant_one(self, st, label: str) -> tuple[Decimal, str, bool]:
+        """Balance invariant of one statement -> (diff, state, ok). label prefixes messages (multi-account)."""
+        total = sum((t.amount for t in st.transactions), Decimal("0"))
+        statuses_ok = all(t.status for t in st.transactions)
+        if st.opening_balance is None or st.closing_balance is None:
+            self.say("system", f"{label}Statement has no opening/closing balance — balance cannot be checked (NOT CHECKABLE), "
                                "only transaction statuses were checked", "info")
-            return Decimal("0"), False
-        diff = q(self.st.opening_balance + total - self.st.closing_balance)
-        self.say("system", f"Balance invariant: {self.st.opening_balance} + ({q(total)}) − {self.st.closing_balance} = {diff}",
+            return Decimal("0"), "not_checkable", False
+        diff = q(st.opening_balance + total - st.closing_balance)
+        self.say("system", f"{label}Balance invariant: {st.opening_balance} + ({q(total)}) − {st.closing_balance} = {diff}",
                  "verified" if diff == 0 else "rejected")
         if diff == 0 and statuses_ok:
-            self.balance_state = "verified"
-            return diff, True
+            return diff, "verified", True
         # A gap is acceptable only if it is exactly the amount of statement rows we quarantined.
         quarantined = Decimal("0")
         lines = []
         for qi in self.inp.quarantine:
-            if qi.file == self.st.file:
+            if qi.file == st.file:
                 amt = _amount_in_raw(qi.raw)
                 if amt is not None:
                     quarantined += amt
                     lines.append(f"{qi.locator} ({amt})")
         if lines and q(diff + quarantined) == 0:
-            self.balance_state = "explained"
             self.issues.append(Issue("amount_mismatch", [], [],
-                                     f"Month not closed: difference {diff} is fully explained by quarantined rows: "
+                                     f"{label}Month not closed: difference {diff} is fully explained by quarantined rows: "
                                      f"{', '.join(lines)}. Review them manually.", amount=abs(diff)))
-            self.say("system", f"Difference {diff} = quarantined rows {', '.join(lines)} — source found, "
+            self.say("system", f"{label}Difference {diff} = quarantined rows {', '.join(lines)} — source found, "
                                "manual review needed", "info")
-            return diff, statuses_ok
-        self.balance_state = "fail"
-        return diff, False
+            return diff, "explained", statuses_ok
+        return diff, "fail", False
 
 
 def run_deterministic(inputs: Inputs) -> Engine:
@@ -435,8 +537,12 @@ def run_deterministic(inputs: Inputs) -> Engine:
         return e
     e.say("engine", f"Loaded: {len(e.txs())} transactions, {len(inputs.documents)} documents, "
                     f"{len(inputs.emails)} emails, {len(inputs.quarantine)} quarantined")
+    if e.multi:
+        e.say("engine", f"{len(e.statements)} bank statements in one run: " + "; ".join(
+            f"{x.file} ({x.account_currency}, {len(x.transactions)} rows)" for x in e.statements))
     e.apply_adjustments()
     e.dedupe_documents()
+    e.cross_transfers()
     e.mark_internal()
     e.one_to_one()
     e.duplicates()

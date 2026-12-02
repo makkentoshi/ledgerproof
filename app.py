@@ -22,33 +22,33 @@ from ledgerproof.agent import has_credentials  # noqa: E402
 from ledgerproof.cli import close_month, load_dotenv  # noqa: E402
 from ledgerproof.exporters import export_all  # noqa: E402
 from ledgerproof.ui_i18n import DEFAULT_LANG, LANGS, tr  # noqa: E402
+from ledgerproof.ui_visuals import ISSUE_STYLE, avatar, cur_chip, icon, is_ocr, src_icon, tile  # noqa: E402
 
 SAMPLE_DIR = ROOT / "sample_data" / "november_close"
 OUT_DIR = ROOT / "out"
 ASSETS = ROOT / "assets"
 
 # Brand tokens (Figma "LedgerProof — Brand & UI"): sky gradient, white cards, ink pills, lime highlight.
-C = {"ink": "#0B0F14", "blue": "#1F7AE0", "lime": "#D6F36A", "ok": "#15803D", "bad": "#DC2626", "warn": "#B45309"}
-MARK_SVG = (
-    '<svg width="30" height="30" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">'
-    '<rect width="64" height="64" rx="15" fill="#FFFFFF"/>'
-    '<path d="M15 18H49" stroke="#0B0F14" stroke-width="4.5" stroke-linecap="round"/>'
-    '<path d="M15 28H49" stroke="#0B0F14" stroke-width="4.5" stroke-linecap="round" opacity="0.35"/>'
-    '<path d="M17 41L25.5 48.5L47.5 33.5" stroke="#1F7AE0" stroke-width="5.5" stroke-linecap="round" '
-    'stroke-linejoin="round"/></svg>'
+C = {"ink": "#0B0F14", "blue": "#1F7AE0", "lime": "#D6F35B", "ok": "#15803D", "bad": "#DC2626", "warn": "#B45309"}
+MARK_SVG = (  # video logo: an equals sign whose top bar turns into a tick — "it balances, and it's proven"
+    '<svg width="34" height="26" viewBox="4 10 57 37" fill="none" xmlns="http://www.w3.org/2000/svg">'
+    '<path d="M9 26 H37 L43.5 32.5 L56 15" stroke="#D6F35B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>'
+    '<path d="M9 42 H55" stroke="#D6F35B" stroke-width="7" stroke-linecap="round"/></svg>'
 )
 
 _icon = ASSETS / "logo-mark.png"
+_HERO = ASSETS / "landing-hero.jpg"
+HERO_URI = ("data:image/jpeg;base64," + __import__("base64").b64encode(_HERO.read_bytes()).decode()) if _HERO.exists() else ""
 st.set_page_config(page_title="LedgerProof — Close the month. Prove every line.",
                    page_icon=str(_icon) if _icon.exists() else "🧾", layout="wide")
 load_dotenv()
 
 CSS = """
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=Manrope:wght@700&family=JetBrains+Mono:wght@400;500&display=swap');
 :root {
   --ink:#0B0F14; --ink2:#1F2937; --mut:#6B7280; --line:rgba(15,23,42,.08); --card:#FFFFFF; --soft:#F3F6FA;
-  --blue:#1F7AE0; --lime:#D6F36A; --lime-ink:#3D5200;
+  --blue:#1F7AE0; --lime:#D6F35B; --lime-ink:#3D5200;
   --ok:#15803D; --ok-bg:#DCFCE7; --bad:#DC2626; --bad-bg:#FEE2E2; --warn:#B45309; --warn-bg:#FEF3C7;
   --sans:'Inter', system-ui, sans-serif; --serif:'Instrument Serif', Georgia, serif; --mono:'JetBrains Mono', ui-monospace, monospace;
   --shadow: 0 1px 2px rgba(15,23,42,.04), 0 12px 32px -12px rgba(15,23,42,.18);
@@ -66,8 +66,7 @@ code { font-family: var(--mono) !important; background: var(--soft) !important; 
 /* nav pill */
 .lp-nav { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.55rem .6rem .55rem 1rem;
   background: linear-gradient(180deg,#1A1F27,#0B0F14); border-radius: 999px; box-shadow: 0 10px 30px -10px rgba(11,15,20,.55); }
-.lp-brand { display:flex; align-items:center; gap:.6rem; color:#fff; font-weight:600; font-size:1.02rem; letter-spacing:-.01em; }
-.lp-brand i { font-family: var(--serif); font-weight:400; font-size:1.25rem; color: #9CCBFF; }
+.lp-brand { display:flex; align-items:center; gap:.65rem; color:#EEF1E8; font-family:'Manrope', var(--sans); font-weight:700; font-size:1.15rem; letter-spacing:-.04em; }
 .lp-mode { display:inline-flex; align-items:center; gap:.45rem; padding:.42rem .9rem; border-radius:999px; font-size:.78rem; font-weight:500;
   background: rgba(255,255,255,.08); color:#D1D5DB; border:1px solid rgba(255,255,255,.12); white-space:nowrap; }
 .lp-mode .dot { width:7px; height:7px; border-radius:50%; background:#9CA3AF; }
@@ -193,8 +192,71 @@ div[data-testid="stFileUploaderDropzone"] { background: var(--soft); border: 1.5
 div[data-testid="stExpander"] details { background:#fff; border:1px solid var(--line); border-radius: 16px; }
 div[data-testid="stAlertContainer"] { background:#fff; border:1px solid var(--line); border-radius: 14px; color: var(--ink2); }
 div[data-testid="stDataFrame"] { border-radius: 14px; overflow:hidden; border:1px solid var(--line); }
-.lp-foot { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--mut); font-size: .8rem; display:flex; justify-content:space-between; gap:1rem; }
-.lp-foot b { color: var(--ink); font-weight:600; } .lp-foot b i { font-family: var(--serif); font-weight:400; color: var(--blue); }
+/* motion (stageshow-style entrances; off for reduced motion) */
+@keyframes lp-up { from { opacity:0; transform: translateY(16px) scale(.985); } to { opacity:1; transform:none; } }
+@keyframes lp-float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.lp-hero > *, .lp-res > *, .lp-card, .lp-feed, .lp-alert, .lp-stats span, .lp-pipe .b, div[class*="st-key-card"] { animation: lp-up .6s cubic-bezier(.22,1,.36,1) both; }
+.lp-hero > *:nth-child(2) { animation-delay: .06s; } .lp-hero > *:nth-child(3) { animation-delay: .12s; } .lp-hero > *:nth-child(4) { animation-delay: .18s; }
+.lp-bento .lp-card:nth-child(2), .lp-how .lp-card:nth-child(2), .lp-pipe .b:nth-child(3) { animation-delay: .08s; }
+.lp-bento .lp-card:nth-child(3), .lp-how .lp-card:nth-child(3), .lp-pipe .b:nth-child(5) { animation-delay: .16s; }
+.lp-stats span:nth-child(n+2) { animation-delay: .05s; } .lp-stats span:nth-child(n+4) { animation-delay: .1s; }
+.lp-heroimg img { animation: lp-float 7s ease-in-out infinite; }
+.lp-card, .lp-feed, div[class*="st-key-card"] { transition: transform .25s cubic-bezier(.22,1,.36,1), box-shadow .25s; }
+.lp-card:hover, .lp-feed:hover { transform: translateY(-3px); box-shadow: 0 2px 4px rgba(15,23,42,.05), 0 22px 44px -16px rgba(15,23,42,.28); }
+.stButton > button[kind="primary"] { transition: transform .18s, box-shadow .18s, background .18s; }
+.stButton > button[kind="primary"]:hover { transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* CTA + Krafft-style footer */
+.lp-cta { text-align:center; padding: 4.5rem 0 2.5rem; }
+.lp-pill { display:inline-block; font-size:.8rem; padding:.3rem .8rem; border-radius:999px; border:1px solid var(--line); background:#fff; color: var(--ink2); }
+.lp-cta h2 { font-family: var(--sans) !important; font-weight:600 !important; font-size:2.9rem !important; letter-spacing:-.045em !important;
+  line-height:1.05 !important; color: var(--ink) !important; margin:.8rem 0 .6rem !important; padding:0 !important; }
+.lp-cta h2 i { font-family: var(--serif); font-weight:400; letter-spacing:-.01em; }
+.lp-cta p { color: var(--mut); max-width: 560px; margin: 0 auto; font-size:.95rem; }
+.lp-footer { position:relative; margin: 1rem calc(50% - 50vw) -4rem; width:100vw; overflow:hidden; color:#fff;
+  background: radial-gradient(140% 100% at 50% 100%, #1D4ED8 0%, #2563EB 45%, #3B82F6 68%, rgba(59,130,246,0) 100%); padding: 11rem 0 0; }
+.lp-fgrid { max-width:1160px; margin:0 auto; padding: 0 1rem; display:grid; grid-template-columns: 1.6fr 1fr 1fr 1.3fr; gap: 1.5rem; }
+.lp-fgrid b { display:block; font-weight:600; font-size:.88rem; margin-bottom:.6rem; }
+.lp-fgrid span { display:block; font-size:.84rem; color: rgba(255,255,255,.82); margin:.25rem 0; }
+.lp-fbrand { display:flex; align-items:center; gap:.6rem; font-family:'Manrope', var(--sans); font-weight:700; font-size:1.6rem; letter-spacing:-.04em; }
+.lp-ftag { color: rgba(255,255,255,.85); margin-top:.4rem; font-size:.95rem; }
+.lp-giant { display:flex; align-items:flex-end; gap: 2.2vw; max-width:1300px; margin: 3.5rem auto 0; padding: 0 1rem; transform: translateY(18%); }
+.lp-giant .word { font-family:'Manrope', var(--sans); font-weight:700; font-size: 13.2vw; line-height:.82; letter-spacing:-.06em; color:#fff; }
+.lp-giant .tilebig { flex:none; width: 11.5vw; height: 11.5vw; border-radius: 26%; background: rgba(255,255,255,.28); display:grid; place-items:center;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.35); margin-bottom: 1vw; }
+.lp-giant .inner { width: 72%; height: 72%; border-radius: 24%; background: #0B0F14; display:grid; place-items:center; padding: 16%;
+  box-shadow: 0 20px 40px -10px rgba(0,0,0,.35); }
+.lp-giant .inner svg { width:100%; height:auto; }
+
+/* visuals */
+.lp-heroimg { margin: .6rem auto -150px; max-width: 980px; position:relative; z-index:0; pointer-events:none; }
+.lp-heroimg img { width:100%; display:block; border-radius: 28px;
+  -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 62%, #000 45%, transparent 100%);
+          mask-image: radial-gradient(ellipse 62% 58% at 50% 62%, #000 45%, transparent 100%); }
+div[class*="st-key-card_input"] { position:relative; z-index:2; }
+.lp-tile { display:inline-grid; place-items:center; border-radius:12px; flex:none; }
+.lp-av { display:inline-grid; place-items:center; border-radius:50%; font-weight:700; flex:none; letter-spacing:-.02em; line-height:1; }
+.lp-cur { display:inline-flex; align-items:center; gap:.25rem; font-size:.7rem; font-weight:600; padding:.12rem .45rem; border-radius:999px; vertical-align:middle; }
+.lp-cur b { font-size:.8rem; }
+.lp-ocr { display:inline-flex; align-items:center; gap:.2rem; font-family: var(--sans); font-size:.62rem; font-weight:700; letter-spacing:.06em;
+  background:#EDE9FE; color:#6D28D9; padding:.08rem .4rem; border-radius:5px; margin-left:.35rem; vertical-align:middle; }
+.lp-src .w { display:flex; align-items:flex-start; gap:.35rem; }
+.lp-stats span { display:inline-flex; align-items:center; gap:.4rem; }
+.lp-stats span svg { opacity:.75; }
+.lp-issue { display:grid; grid-template-columns: 48px 1fr; gap: .9rem; align-items:start; }
+.lp-issue .head { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; margin-bottom:.3rem; }
+.lp-issue .who { font-weight:600; color: var(--ink); font-size:.95rem; }
+.lp-issue .amt { margin-left:auto; font-weight:600; font-variant-numeric: tabular-nums; color: var(--ink); white-space:nowrap; display:flex; gap:.4rem; align-items:center; }
+.lp-issue .m { color: var(--ink2); font-size:.9rem; line-height:1.45; }
+.lp-pipe .b { display:flex; gap:.7rem; align-items:center; }
+.lp-step .ic svg { display:block; }
+.lp-works { display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:.55rem; margin: 1.3rem auto 0; color: rgba(255,255,255,.9); font-size:.82rem; }
+.lp-works .it { display:inline-flex; align-items:center; gap:.4rem; background: rgba(255,255,255,.92); color: var(--ink2); border-radius:999px; padding:.25rem .7rem .25rem .3rem; font-weight:500; }
+.lp-acc { display:grid; grid-template-columns: auto 1fr auto; gap:.3rem .7rem; align-items:center; font-size:.82rem; margin-top:.6rem; }
+.lp-acc b { font-variant-numeric: tabular-nums; }
+.lp-foot-old { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--mut); font-size: .8rem; display:flex; justify-content:space-between; gap:1rem; }
+.lp-foot b { color: var(--ink); font-family:'Manrope', var(--sans); font-weight:700; letter-spacing:-.03em; }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
@@ -231,7 +293,7 @@ def _classify_into(src_name: str, data: bytes, root: Path, seen: dict) -> None:
             (root / "statement.csv").write_bytes(data)
         else:
             seen.setdefault("extra_csv", []).append(base)
-    elif low.endswith((".pdf", ".txt")):
+    elif low.endswith((".pdf", ".txt", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")):  # scans go to OCR
         (root / "invoices").mkdir(exist_ok=True)
         (root / "invoices" / base).write_bytes(data)
     elif low.endswith(".eml"):
@@ -354,22 +416,23 @@ def _src_kind(lang: str, file: str) -> str:
         return tr(lang, "raw_bank")
     if f.endswith(".eml") or "emails/" in f:
         return tr(lang, "raw_email")
-    if f.endswith((".pdf", ".txt")) or "invoices/" in f:
+    if f.endswith((".pdf", ".txt", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")) or "invoices/" in f:
         return tr(lang, "raw_doc")
     return tr(lang, "raw_other")
 
 
 def _src_rows(lang: str, ev_list, limit: int = 4) -> str:
     return "".join(
-        f'<div class="lp-src"><span class="w">{esc(_src_kind(lang, e.file))}</span>'
-        f'<span class="q"><small>{esc(e.file)} · {esc(e.locator)}</small>{esc(e.quote or "—")}</span></div>'
+        f'<div class="lp-src"><span class="w">{src_icon(e.file, e.locator)}{esc(_src_kind(lang, e.file))}</span>'
+        f'<span class="q"><small>{esc(e.file)} · {esc(e.locator)}'
+        f'{"<span class=lp-ocr>" + icon("ocr", 10) + "OCR</span>" if is_ocr(e.locator) else ""}</small>{esc(e.quote or "—")}</span></div>'
         for e in (ev_list or [])[:limit])
 
 
 def _usage(result) -> dict:
     """`result.usage` when the engine provides it; otherwise derive the split from matches."""
     u = dict(getattr(result, "usage", None) or {})
-    txs = result.inputs.statement.transactions
+    txs = _all_txs(result)
     agent_tx = {t for m in result.matches if m.kind == "agent" and m.status != "rejected" for t in m.tx_ids}
     u.setdefault("total_txs", len(txs))
     u.setdefault("agent_txs", len(agent_tx))
@@ -387,6 +450,16 @@ def _num(v) -> str:
     return "—" if v is None else f"{v:,}".replace(",", " ")
 
 
+def _statements(result) -> list:
+    """All bank statements of the run (multi-account aware; falls back to the single statement)."""
+    many = getattr(result.inputs, "statements", None)
+    return [x for x in (many or [result.inputs.statement]) if x is not None]
+
+
+def _all_txs(result) -> list:
+    return [t for s_ in _statements(result) for t in s_.transactions]
+
+
 def _open_issues(result) -> list:
     return [i for i in result.issues if i.kind != "amount_mismatch"]
 
@@ -402,7 +475,7 @@ def render_nav(lang: str, is_live: bool) -> None:
     else:
         mode, cls = tr(lang, "mode_offline"), ""
     st.markdown(
-        f'<div class="lp-nav"><div class="lp-brand">{MARK_SVG}<span>Ledger<i>Proof</i></span></div>'
+        f'<div class="lp-nav"><div class="lp-brand">{MARK_SVG}<span>LedgerProof</span></div>'
         f'<span class="lp-mode {cls}"><span class="dot"></span>{esc(mode)}</span></div>',
         unsafe_allow_html=True)
     _, a, b = st.columns([3.2, 1.1, 1.3], vertical_alignment="center")
@@ -417,24 +490,34 @@ def render_inputs(lang: str) -> bool:
     c1.text_input(tr(lang, "folder_label"), key="folder", help=tr(lang, "folder_help"))
     clicked = c2.button(tr(lang, "run_btn"), key="btn_run", type="primary", use_container_width=True)
     st.file_uploader(tr(lang, "upload_label"), accept_multiple_files=True,
-                     type=["csv", "pdf", "txt", "eml", "zip"], key="uploads")
+                     type=["csv", "pdf", "txt", "eml", "zip", "png", "jpg", "jpeg", "webp", "tif", "tiff"], key="uploads")
     return clicked
+
+
+def _works_with(lang: str) -> str:
+    items = [("KASPI", "Kaspi"), ("HALYK", "Halyk"), ("FREEDOM", "Freedom"), ("PAYONEER", "Payoneer"), ("UPWORK", "Upwork"),
+             ("STRIPE", "Stripe")]
+    chips = "".join(f'<span class="it">{avatar(k, 24)}{esc(n)}</span>' for k, n in items)
+    curs = "".join(cur_chip(c) for c in ("KZT", "USD", "EUR", "RUB"))
+    return f'<div class="lp-works"><span>{esc(tr(lang, "works_with"))}</span>{chips}<span>·</span>{curs}</div>'
 
 
 def render_hero(lang: str) -> None:
     st.markdown(
         f'<div class="lp-hero"><span class="lp-eyebrow">✦ {esc(tr(lang, "hero_eyebrow"))}</span>'
         f'<h1>{esc(tr(lang, "hero_a"))}<br><i>{esc(tr(lang, "hero_i"))}</i> {esc(tr(lang, "hero_b"))}</h1>'
-        f'<p>{esc(tr(lang, "hero_sub"))}</p></div>', unsafe_allow_html=True)
+        f'<p>{esc(tr(lang, "hero_sub"))}</p>{_works_with(lang)}</div>', unsafe_allow_html=True)
     _, mid, _ = st.columns([1.6, 1, 1.6])
     mid.button(tr(lang, "try_sample") + "  →", key="btn_sample", on_click=_use_sample, type="primary",
                use_container_width=True)
+    if HERO_URI:
+        st.markdown(f'<div class="lp-heroimg"><img src="{HERO_URI}" alt=""></div>', unsafe_allow_html=True)
 
 
 def render_how(lang: str) -> None:
-    cards = [("1", "#0B0F14", "#fff", "how_1"), ("2", "#1F7AE0", "#fff", "how_2"), ("3", "#D6F36A", "#0B0F14", "how_3")]
+    cards = [("python", "#0B0F14", "#fff", "how_1"), ("claude", "#1F7AE0", "#fff", "how_2"), ("verifier", "#D6F35B", "#0B0F14", "how_3")]
     st.markdown('<div class="lp-how">' + "".join(
-        f'<div class="lp-card"><div class="ic" style="background:{bg};color:{fg}">{n}</div>'
+        f'<div class="lp-card"><div class="ic" style="background:{bg};color:{fg}">{icon(n, 20, fg)}</div>'
         f'<div class="lp-t">{esc(tr(lang, k + "_t"))}</div><div class="lp-s">{esc(tr(lang, k + "_s"))}</div></div>'
         for n, bg, fg, k in cards) + "</div>", unsafe_allow_html=True)
 
@@ -447,13 +530,33 @@ def render_result_header(lang: str, result) -> None:
         "explained": (tr(lang, "res_explained_a"), tr(lang, "res_explained_i", n=n)),
         "not_checkable": (tr(lang, "res_nocheck_a"), tr(lang, "res_nocheck_i")),
     }.get(state, (tr(lang, "res_fail_a"), tr(lang, "res_fail_i")))
-    s = result.inputs.statement
+    txs_ = _all_txs(result)
     period = ""
-    if s.transactions:
-        d0, d1 = min(t.date for t in s.transactions), max(t.date for t in s.transactions)
+    if txs_:
+        d0, d1 = min(t.date for t in txs_), max(t.date for t in txs_)
         period = f" · {d0:%d.%m.%Y} – {d1:%d.%m.%Y}"
     st.markdown(f'<div class="lp-res"><span class="lp-eyebrow">{esc(tr(lang, "res_eyebrow"))}{esc(period)}</span>'
                 f'<h1>{esc(a)} <i>{esc(i)}</i></h1><p>{esc(tr(lang, "tagline"))}</p></div>', unsafe_allow_html=True)
+
+
+def _accounts_html(lang: str, result) -> str:
+    """One balance line per account when the run has several statements."""
+    sts = _statements(result)
+    if len(sts) < 2:
+        return ""
+    rows = []
+    for x in sts:
+        tot_ = sum((t.amount for t in x.transactions), Decimal("0"))
+        d = getattr(x, "balance_diff", None)
+        if d is None and x.opening_balance is not None and x.closing_balance is not None:
+            d = x.opening_balance + tot_ - x.closing_balance
+        ok = d is not None and d == 0
+        rows.append(f'<span>{avatar(getattr(x, "bank", "") or getattr(x, "file", ""), 22)}</span>'
+                    f'<span>{esc(Path(str(getattr(x, "file", "") or "")).name)} {cur_chip(x.account_currency)}<br>'
+                    f'<small style="color:var(--mut)">{money(x.opening_balance)} + {money(tot_)} − {money(x.closing_balance)}</small></span>'
+                    f'<b style="color:{"var(--ok)" if ok else "var(--warn)"}">Δ {money(d)}</b>')
+    return (f'<div class="lp-eq" style="display:block"><span>{esc(tr(lang, "accounts_title"))} · {len(sts)}</span>'
+            f'<div class="lp-acc">{"".join(rows)}</div></div>')
 
 
 def render_bento(lang: str, result) -> None:
@@ -481,7 +584,7 @@ def render_bento(lang: str, result) -> None:
           <div class="lp-s">{esc(title)}</div>
           <div class="lp-eq"><div><span>{esc(tr(lang, 'opening'))}</span><b>{money(s.opening_balance)}</b></div>
           <div><span>{esc(tr(lang, 'sum_tx'))}</span><b>{money(total)}</b></div>
-          <div><span>{esc(tr(lang, 'closing'))}</span><b>{money(s.closing_balance)}</b></div></div></div>
+          <div><span>{esc(tr(lang, 'closing'))}</span><b>{money(s.closing_balance)}</b></div></div>{_accounts_html(lang, result)}</div>
         <div class="lp-card"><div class="lp-row"><span class="lp-t">{esc(tr(lang, 'split_title'))}</span>
           <span class="lp-chip lime">Decimal</span></div>
           <div class="lp-big">{pct:g}%</div>
@@ -498,14 +601,14 @@ def render_bento(lang: str, result) -> None:
         </div>""",
         unsafe_allow_html=True,
     )
-    txs = s.transactions
+    txs = _all_txs(result)
     count = lambda st_: sum(1 for t in txs if t.status == st_)  # noqa: E731
-    stats = [("kpi_ops", len(txs)), ("kpi_matched", count("matched")), ("kpi_dups", count("duplicate")),
-             ("kpi_missing", count("missing_document")),
-             ("kpi_unpaid", sum(1 for i in result.issues if i.kind == "unpaid_document")),
-             ("kpi_quarantine", len(result.inputs.quarantine))]
-    st.markdown('<div class="lp-stats">' + "".join(f"<span><b>{v}</b>{esc(tr(lang, k))}</span>" for k, v in stats) + "</div>",
-                unsafe_allow_html=True)
+    stats = [("list", "kpi_ops", len(txs)), ("matched", "kpi_matched", count("matched")), ("duplicate", "kpi_dups", count("duplicate")),
+             ("missing", "kpi_missing", count("missing_document")),
+             ("unpaid", "kpi_unpaid", sum(1 for i in result.issues if i.kind == "unpaid_document")),
+             ("quarantine", "kpi_quarantine", len(result.inputs.quarantine))]
+    st.markdown('<div class="lp-stats">' + "".join(f"<span>{icon(ic, 15)}<b>{v}</b>{esc(tr(lang, k))}</span>" for ic, k, v in stats)
+                + "</div>", unsafe_allow_html=True)
 
 
 def render_alerts(lang: str, result) -> None:
@@ -513,7 +616,7 @@ def render_alerts(lang: str, result) -> None:
     items = []
     for q in result.inputs.quarantine:
         raw = f"<br><code>{esc(_clip(q.raw, 140))}</code>" if getattr(q, "raw", "") else ""
-        items.append(f'<div class="i"><span class="k">{esc(tr(lang, "alert_quarantine"))}</span>'
+        items.append(f'<div class="i"><span class="k">{icon("quarantine", 14)} {esc(tr(lang, "alert_quarantine"))}</span>'
                      f'<span><b>{esc(q.file)}</b> · {esc(q.locator)} — {esc(q.reason)}{raw}</span></div>')
     for m in result.matches:
         if m.status == "rejected":
@@ -523,19 +626,25 @@ def render_alerts(lang: str, result) -> None:
                          f'<span><b>{esc(", ".join(m.tx_ids))} ↔ {esc(", ".join(m.doc_ids))}</b> — '
                          f'{esc(_clip(m.verifier_reason or m.explanation, 220))}{raw}</span></div>')
     if items:
-        st.markdown(f'<div class="lp-alert"><div class="h">⚠ {esc(tr(lang, "alert_title"))} · {len(items)}</div>{"".join(items)}</div>',
+        st.markdown(f'<div class="lp-alert"><div class="h">{icon("alert", 18)} {esc(tr(lang, "alert_title"))} · {len(items)}</div>{"".join(items)}</div>',
                     unsafe_allow_html=True)
 
 
-def _todo(tag_cls: str, tag: str, msg: str, ev_html: str) -> None:
-    st.markdown(f'<div class="lp-todo"><span><span class="lp-chip {tag_cls}">{esc(tag)}</span></span>'
-                f'<div><div class="m">{esc(msg)}</div><div style="margin-top:.45rem">{ev_html}</div></div></div>',
+def _issue(kind: str, label: str, msg: str, ev_html: str, who: str = "", amount: str = "", cur: str = "") -> None:
+    ic, col, tint = ISSUE_STYLE.get(kind, ("doc", "#374151", "#F3F4F6"))
+    head = ""
+    if who or amount:
+        amt = f'<span class="amt">{esc(amount)} {cur_chip(cur)}</span>' if amount else ""
+        head = f'<div class="head">{avatar(who, 30) if who else ""}<span class="who">{esc(who)}</span>{amt}</div>'
+    st.markdown(f'<div class="lp-issue">{tile(ic, col, tint, 44)}<div>'
+                f'<div style="margin-bottom:.35rem"><span class="lp-chip" style="background:{tint};color:{col}">{esc(label)}</span></div>'
+                f'{head}<div class="m">{esc(msg)}</div><div style="margin-top:.45rem">{ev_html}</div></div></div>',
                 unsafe_allow_html=True)
 
 
 def render_actions(lang: str, run: dict) -> None:
     result = run["result"]
-    txs = {t.id: t for t in result.inputs.statement.transactions}
+    txs = {t.id: t for t in _all_txs(result)}
     order = {"duplicate_charge": 0, "missing_document": 1, "unpaid_document": 2, "quarantine": 3}
     issues = sorted(_open_issues(result), key=lambda i: order.get(i.kind, 4))
     st.markdown(f'<div class="lp-h2">{esc(tr(lang, "todo_title"))}</div>', unsafe_allow_html=True)
@@ -546,26 +655,31 @@ def render_actions(lang: str, run: dict) -> None:
         with st.container(border=True, key=f"card_todo_{n}"):
             if i.kind == "duplicate_charge" and t:
                 orig = i.tx_ids[1] if len(i.tx_ids) > 1 else "—"
-                _todo("bad", tr(lang, "st_duplicate"), tr(lang, "todo_dup", desc=t.description, amount=money(abs(t.amount)),
-                                                         cur=cur, date=f"{t.date:%d.%m}", orig=orig), ev)
+                _issue(i.kind, tr(lang, "st_duplicate"), tr(lang, "todo_dup", desc=t.description, amount=money(abs(t.amount)),
+                                                          cur=cur, date=f"{t.date:%d.%m}", orig=orig), ev,
+                       t.description, money(t.amount), cur)
                 for name, data in run["drafts"].items():
                     if name.startswith("dispute_duplicate_") and any(x in name for x in i.tx_ids):
-                        st.download_button("✉  " + tr(lang, "todo_dup_btn"), data, file_name=name,
+                        st.download_button(tr(lang, "todo_dup_btn"), data, file_name=name, icon=":material/mail:",
                                            mime="message/rfc822", key=f"dl_dispute_{n}")
                         break
             elif i.kind == "missing_document" and t:
-                _todo("warn", tr(lang, "kpi_missing"), tr(lang, "todo_missing", desc=t.description,
-                                                          amount=money(abs(t.amount)), cur=cur, date=f"{t.date:%d.%m}"), ev)
+                _issue(i.kind, tr(lang, "kpi_missing"), tr(lang, "todo_missing", desc=t.description,
+                                                           amount=money(abs(t.amount)), cur=cur, date=f"{t.date:%d.%m}"), ev,
+                       t.description, money(t.amount), cur)
             elif i.kind == "unpaid_document":
-                _todo("", tr(lang, "kpi_unpaid"), tr(lang, "todo_unpaid", doc=", ".join(i.doc_ids), amount=money(i.amount),
-                      cur=next((d.currency for d in result.inputs.documents if d.id in i.doc_ids), "")), ev)
+                dcur = next((d.currency for d in result.inputs.documents if d.id in i.doc_ids), "")
+                vendor = next((getattr(d, "vendor", "") or getattr(d, "counterparty", "") for d in result.inputs.documents
+                               if d.id in i.doc_ids), "") or ", ".join(i.doc_ids)
+                _issue(i.kind, tr(lang, "kpi_unpaid"), tr(lang, "todo_unpaid", doc=", ".join(i.doc_ids), amount=money(i.amount),
+                       cur=dcur), ev, vendor, money(i.amount), dcur)
             elif i.kind == "quarantine":
                 e0 = i.evidence[0] if i.evidence else None
                 where = f"{e0.file}, {e0.locator}" if e0 else "—"
                 reason = i.message.split("—", 1)[-1].strip()
-                _todo("bad", tr(lang, "kpi_quarantine"), tr(lang, "todo_quarantine", where=where, reason=reason), "")
+                _issue(i.kind, tr(lang, "kpi_quarantine"), tr(lang, "todo_quarantine", where=where, reason=reason), "")
             else:
-                _todo("", "•", tr(lang, "todo_other", msg=i.message), ev)
+                _issue(i.kind, "•", tr(lang, "todo_other", msg=i.message), ev)
     if not issues:
         st.success(tr(lang, "todo_empty"))
 
@@ -573,14 +687,15 @@ def render_actions(lang: str, run: dict) -> None:
 def render_feed(lang: str, result) -> None:
     """Agent Verification Trace: raw evidence → Claude proposal → Python check → isolated verifier."""
     st.markdown(f'<div class="lp-h2">{esc(tr(lang, "feed_title"))}</div><div class="lp-sub">{esc(tr(lang, "feed_sub"))}</div>'
-                f'<div class="lp-pipe"><div class="b"><b>① {esc(tr(lang, "pipe_1"))}</b><span>{esc(tr(lang, "pipe_1s"))}</span></div>'
-                f'<div class="a">→</div><div class="b"><b>② {esc(tr(lang, "pipe_2"))}</b><span>{esc(tr(lang, "pipe_2s"))}</span></div>'
-                f'<div class="a">→</div><div class="b"><b>③ {esc(tr(lang, "pipe_3"))}</b><span>{esc(tr(lang, "pipe_3s"))}</span></div></div>',
+                f'<div class="lp-pipe"><div class="b">{tile("claude", "#fff", "#1F7AE0", 38)}<div><b>{esc(tr(lang, "pipe_1"))}</b><span>{esc(tr(lang, "pipe_1s"))}</span></div></div>'
+                f'<div class="a">→</div><div class="b">{tile("python", "#fff", "#0B0F14", 38)}<div><b>{esc(tr(lang, "pipe_2"))}</b><span>{esc(tr(lang, "pipe_2s"))}</span></div></div>'
+                f'<div class="a">→</div><div class="b">{tile("verifier", "#0B0F14", "#D6F35B", 38)}<div><b>{esc(tr(lang, "pipe_3"))}</b><span>{esc(tr(lang, "pipe_3s"))}</span></div></div></div>',
                 unsafe_allow_html=True)
     agent = sorted([m for m in result.matches if m.kind == "agent"], key=lambda m: m.status != "rejected")
     if not agent:
         st.info(tr(lang, "feed_empty"))
     cols = st.columns(2) if len(agent) > 1 else [st.container()]
+    tx_by_id = {t.id: t for t in _all_txs(result)}
     for k, m in enumerate(agent):
         ok = m.status != "rejected"
         claim, _, check = str(m.explanation).partition(" | ")
@@ -589,13 +704,13 @@ def render_feed(lang: str, result) -> None:
         raw = (f'<div class="lp-raw"><div class="t">{esc(tr(lang, "raw_title"))}</div>{_src_rows(lang, m.evidence)}</div>'
                if m.evidence else "")
         cols[k % len(cols)].markdown(
-            f"""<div class="lp-feed {'' if ok else 'rej'}"><div class="hd"><span class="pair">{esc(', '.join(m.tx_ids))} ↔ {esc(', '.join(m.doc_ids))}</span>
+            f"""<div class="lp-feed {'' if ok else 'rej'}"><div class="hd"><span class="pair" style="display:flex;align-items:center;gap:.55rem">{avatar(tx_by_id[m.tx_ids[0]].description if m.tx_ids and m.tx_ids[0] in tx_by_id else "", 28)}{esc(', '.join(m.tx_ids))} ↔ {esc(', '.join(m.doc_ids))}</span>
             <span class="lp-chip {'ok' if ok else 'bad'}">{'✔' if ok else '✘'} {esc(verdict)}</span></div>{raw}
-            <div class="lp-step p"><div class="ic">1</div><div><div class="lb">{esc(tr(lang, 'feed_step_propose'))}</div>
+            <div class="lp-step p"><div class="ic">{icon("claude", 15, "#fff")}</div><div><div class="lb">{esc(tr(lang, 'feed_step_propose'))}</div>
               <div class="tx">{esc(_clip(claim, 260))}</div></div></div>
-            <div class="lp-step c"><div class="ic">2</div><div><div class="lb">{esc(tr(lang, 'feed_step_check'))}</div>
+            <div class="lp-step c"><div class="ic">{icon("python", 15, "#fff")}</div><div><div class="lb">{esc(tr(lang, 'feed_step_check'))}</div>
               <div class="tx">{esc(check or '—')}</div></div></div>
-            <div class="lp-step v {v}"><div class="ic">{'✔' if ok else '✘'}</div><div><div class="lb">{esc(tr(lang, 'feed_step_verify'))}</div>
+            <div class="lp-step v {v}"><div class="ic">{icon("verifier", 15, "#fff")}</div><div><div class="lb">{esc(tr(lang, 'feed_step_verify'))}</div>
               <div class="tx"><span class="lp-verdict {v}">{esc(verdict)}</span>{esc(_clip(m.verifier_reason or '—', 420))}</div></div></div></div>""",
             unsafe_allow_html=True,
         )
@@ -620,13 +735,14 @@ def _verdict(lang: str, m) -> str:
 
 
 def render_ops(lang: str, result) -> None:
-    txs = result.inputs.statement.transactions
+    txs = _all_txs(result)
     by_tx: dict[str, object] = {}
     for m in result.matches:
         for tid in m.tx_ids:
             if tid not in by_tx or m.status != "rejected":
                 by_tx[tid] = m
-    chips = {"matched": "🟢", "duplicate": "🔴", "missing_document": "🟠", "unmatched_income": "🟡", "internal": "⚪"}
+    chips = {"matched": "🟢", "duplicate": "🔴", "missing_document": "🟠", "unmatched_income": "🟡", "internal": "⚪",
+             "internal_transfer": "🔁"}
     statuses = ["matched", "duplicate", "missing_document", "unmatched_income", "internal"]
     label = {s: tr(lang, f"st_{s}") for s in statuses}
     chosen = st.multiselect(tr(lang, "filter_status"), statuses, format_func=lambda s: f"{chips[s]} {label[s]}",
@@ -640,8 +756,8 @@ def render_ops(lang: str, result) -> None:
             tr(lang, "col_id"): t.id,
             tr(lang, "col_date"): f"{t.date:%d.%m.%Y}",
             tr(lang, "col_desc"): t.description,
-            tr(lang, "col_amount"): f"{money(t.amount)} {t.currency}",
-            tr(lang, "col_status"): f"{chips.get(t.status, '')} {label.get(t.status, t.status or '')}",
+            tr(lang, "col_amount"): f"{money(t.amount)} {({'KZT': '₸', 'USD': '$', 'EUR': '€', 'RUB': '₽'}).get(t.currency, t.currency)}",
+            tr(lang, "col_status"): f"{chips.get(t.status, '')} {label.get(t.status) or tr(lang, 'st_' + str(t.status))}",
             tr(lang, "col_docs"): ", ".join(m.doc_ids) if m and m.status != "rejected" else "",
             tr(lang, "col_kind"): tr(lang, f"kind_{m.kind}") if m and m.status != "rejected" else "",
             tr(lang, "col_verdict"): _verdict(lang, m),
@@ -670,7 +786,7 @@ def _explain(result, tx_id: str) -> dict:
         mcp_server._last["result"] = result
         return mcp_server.explain_transaction(tx_id)
     except Exception:  # noqa: BLE001 - mcp package missing etc.
-        tx = next(t for t in result.inputs.statement.transactions if t.id == tx_id)
+        tx = next(t for t in _all_txs(result) if t.id == tx_id)
         ms = [m for m in result.matches if tx.id in m.tx_ids]
         ev = lambda e: f"{e.file} {e.locator}: {e.quote}"  # noqa: E731
         return {"id": tx.id, "status": tx.status, "evidence": ev(tx.evidence),
@@ -680,7 +796,7 @@ def _explain(result, tx_id: str) -> dict:
 
 
 def render_explain(lang: str, result) -> None:
-    txs = result.inputs.statement.transactions
+    txs = _all_txs(result)
     st.markdown(f'<div class="lp-h2" style="font-size:1.15rem">{esc(tr(lang, "explain_title"))}</div>', unsafe_allow_html=True)
     tid = st.selectbox(tr(lang, "explain_label"), [t.id for t in txs], key="explain_tx", label_visibility="collapsed",
                        format_func=lambda i: next(f"{t.id} · {t.description} · {money(t.amount)} {t.currency}" for t in txs if t.id == i))
@@ -708,12 +824,14 @@ def render_downloads(lang: str, run: dict) -> None:
     f = run["files"]
     st.markdown(f'<div class="lp-h2">{esc(tr(lang, "files_title"))}</div>', unsafe_allow_html=True)
     c = st.columns(4)
-    c[0].download_button("▦  " + tr(lang, "dl_xlsx"), f["xlsx"], "monthly_close.xlsx",
-                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="dl_xlsx")
-    c[1].download_button("≡  " + tr(lang, "dl_csv"), f["csv"], "accounting_import.csv", "text/csv", key="dl_csv")
-    c[2].download_button("✉  " + tr(lang, "dl_drafts"), run["drafts_zip"], "drafts.zip", "application/zip", key="dl_drafts",
-                         disabled=not run["drafts"])
-    c[3].download_button("◧  " + tr(lang, "dl_html"), f["html"], "report.html", "text/html", key="dl_html")
+    c[0].download_button(tr(lang, "dl_xlsx"), f["xlsx"], "monthly_close.xlsx", icon=":material/table_chart:",
+                         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="dl_xlsx")
+    c[1].download_button(tr(lang, "dl_csv"), f["csv"], "accounting_import.csv", mime="text/csv", key="dl_csv",
+                         icon=":material/receipt_long:")
+    c[2].download_button(tr(lang, "dl_drafts"), run["drafts_zip"], "drafts.zip", mime="application/zip", key="dl_drafts",
+                         disabled=not run["drafts"], icon=":material/forward_to_inbox:")
+    c[3].download_button(tr(lang, "dl_html"), f["html"], "report.html", mime="text/html", key="dl_html",
+                         icon=":material/verified:")
     st.caption(tr(lang, "dl_where", path=run["run_dir"]))
 
 
@@ -768,5 +886,15 @@ else:
             if st.session_state.get("run"):
                 st.rerun()
 
-st.markdown(f'<div class="lp-foot"><span><b>Ledger<i>Proof</i></b> · {esc(tr(lang, "slogan"))}</span>'
-            f'<span>{esc(tr(lang, "footer"))}</span></div>', unsafe_allow_html=True)
+_BIG_MARK = MARK_SVG.replace('width="34" height="26"', 'width="100%" height="100%"')
+st.markdown(
+    f'''<div class="lp-cta"><span class="lp-pill">{esc(tr(lang, "cta_eyebrow"))}</span>
+    <h2>{esc(tr(lang, "cta_a"))} <i>{esc(tr(lang, "cta_i"))}</i><br>{esc(tr(lang, "cta_b"))} <i>{esc(tr(lang, "cta_j"))}</i></h2>
+    <p>{esc(tr(lang, "footer"))}</p></div>
+    <footer class="lp-footer"><div class="lp-fgrid">
+      <div><div class="lp-fbrand">{MARK_SVG}<span>LedgerProof</span></div><div class="lp-ftag">{esc(tr(lang, "slogan"))}</div></div>
+      <div><b>{esc(tr(lang, "f_product"))}</b><span>{esc(tr(lang, "f_how"))}</span><span>{esc(tr(lang, "tab_trace"))}</span><span>CLI · Streamlit · MCP</span></div>
+      <div><b>{esc(tr(lang, "f_built"))}</b><span>Claude Code Build Day</span><span>Astana · 2026</span><span>Team CLICKI</span></div>
+      <div><b>{esc(tr(lang, "f_trust"))}</b><span>{esc(tr(lang, "f_local"))}</span><span>{esc(tr(lang, "f_decimal"))}</span><span>{esc(tr(lang, "f_quotes"))}</span></div>
+    </div><div class="lp-giant"><span class="tilebig"><span class="inner">{_BIG_MARK}</span></span><span class="word">LedgerProof</span></div></footer>''',
+    unsafe_allow_html=True)

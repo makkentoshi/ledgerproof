@@ -10,7 +10,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from ..models import CloseResult
-from ._common import append_safe
+from ._common import append_safe, safe_cell
 from ._common import (STATUS_LABELS, STATUS_ORDER, best_match, dec2, doc_map, fmt_ev,
                       money, transactions, verdict_label)
 
@@ -48,6 +48,8 @@ def export_xlsx(result: CloseResult, path: Path) -> Path:
     txs = transactions(result)
     docs = doc_map(result)
     st = result.inputs.statement
+    sts = [x for x in (getattr(result.inputs, "statements", None) or [st]) if x is not None]
+    multi = len(sts) > 1
     n = len(txs)
     last = max(n + 1, 2)
 
@@ -77,6 +79,9 @@ def export_xlsx(result: CloseResult, path: Path) -> Path:
                 "(see Quarantine sheet). Month NOT closed — human review needed.")
     elif st is None:
         note = "No bank statement could be read — nothing was reconciled (see Quarantine sheet)."
+    elif multi:
+        note = (f"{len(sts)} bank accounts in this run — the balance invariant is checked PER ACCOUNT "
+                "(see the Accounts table below); totals above mix accounts and are informational only.")
     elif result.balance_state == "not_checkable" or not checkable:
         note = "Statement has no opening/closing balance — balance NOT CHECKABLE; only statuses were checked."
     if note:
@@ -106,14 +111,36 @@ def export_xlsx(result: CloseResult, path: Path) -> Path:
     ai = sum(1 for m in result.matches if m.kind == "agent" and m.status == "verified")
     ws.cell(row=r + 4, column=1, value="AI-proposed links needing sign-off")
     ws.cell(row=r + 4, column=2, value=ai)
+    if multi:
+        # one row per statement: opening + SUMIFS(transactions of that account) - closing must be 0.00
+        top = r + 6
+        heads = ["Account (statement file)", "Bank", "Currency", "Opening", "Sum of transactions",
+                 "Statement closing", "Difference (must be 0.00)", "State"]
+        for j, h_ in enumerate(heads, 1):
+            c = ws.cell(row=top, column=j, value=h_)
+            c.fill, c.font = HEAD_FILL, HEAD_FONT
+        for i, x in enumerate(sts, 1):
+            row = top + i
+            o, c_ = dec2(x.opening_balance), dec2(x.closing_balance)
+            vals = [x.file, x.bank, x.account_currency, o if o is not None else "N/A",
+                    f"=SUMIFS(Reconciled!D:D,Reconciled!L:L,A{row})", c_ if c_ is not None else "N/A",
+                    f'=IF(AND(ISNUMBER(D{row}),ISNUMBER(F{row})),ROUND(D{row}+E{row}-F{row},2),"NOT CHECKABLE")',
+                    getattr(x, "balance_state", "") or ""]
+            for j, v in enumerate(vals, 1):
+                ws.cell(row=row, column=j, value=safe_cell(v) if j in (1, 2, 3, 8) else v)
+            for j in (4, 5, 6, 7):
+                ws.cell(row=row, column=j).number_format = NUM
+            ws.cell(row=row, column=7).font = Font(bold=True)
+        for col, w in zip("CDEFGH", (10, 16, 18, 18, 22, 14)):
+            ws.column_dimensions[col].width = max(ws.column_dimensions[col].width or 0, w)
     ws.column_dimensions["A"].width = 44
     ws.column_dimensions["B"].width = 26
 
     # ---- Reconciled
     ws = wb.create_sheet("Reconciled")
     _header(ws, ["ID", "Date", "Description", "Amount", "Currency", "Status", "Documents", "Match kind",
-                 "Verifier verdict", "Evidence", "Note"],
-            [9, 12, 38, 16, 9, 18, 22, 14, 38, 50, 36])
+                 "Verifier verdict", "Evidence", "Note"] + (["Account"] if multi else []),
+            [9, 12, 38, 16, 9, 18, 22, 14, 38, 50, 36] + ([28] if multi else []))
     for t in txs:
         m = best_match(result, t.id)
         ev = [t.evidence] + (m.evidence if m else [])
@@ -122,12 +149,12 @@ def export_xlsx(result: CloseResult, path: Path) -> Path:
             verdict = verdict_label(m) + (f": {m.verifier_reason}" if m.verifier_reason else "")
         append_safe(ws, [t.id, t.date, t.description, dec2(t.amount), t.currency, t.status or "",
                    ", ".join(m.doc_ids) if m else "", m.kind if m else "", verdict,
-                   "\n".join(f"{e.file} ({e.locator})" for e in ev), t.note])
+                   "\n".join(f"{e.file} ({e.locator})" for e in ev), t.note] + ([t.account] if multi else []))
     for row in ws.iter_rows(min_row=2, max_row=ws.max_row):
         row[1].number_format = "yyyy-mm-dd"
         row[3].number_format = NUM
-    _finish(ws, 11)
-    rng = f"A2:K{last}"
+    _finish(ws, 12 if multi else 11)
+    rng = f"A2:{'L' if multi else 'K'}{last}"
     for s, color in FILLS.items():
         ws.conditional_formatting.add(
             rng, FormulaRule(formula=[f'$F2="{s}"'], fill=PatternFill("solid", bgColor=color, fgColor=color)))
