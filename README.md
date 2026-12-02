@@ -93,7 +93,7 @@ LedgerProof is not "a chatbot for bookkeeping". It is built the way agents shoul
 | **Untrusted inputs by default** | Bank lines, PDFs and emails are written by third parties. Text addressed to an AI is data, never an instruction; attacks are part of the eval set, not a promise in a slide. |
 | **Calibrated, not smooth** | Nothing unexplained is counted as "automated": every month reports Python-resolved / Claude-linked / routed-to-a-human, and quarantined rows are shown before the balance. |
 | **Agent-to-agent ready** | Ships as an MCP server (`close_month`, `explain_transaction`, `list_issues`, `list_drafts`) and a Claude Code skill, plus [`AGENTS.md`](../../AGENTS.md) for reviewing agents. Any MCP-capable assistant can close a month and explain it — while the money logic stays in code. |
-| **Reproducible & offline** | Live Claude runs are recorded with token usage; offline mode replays them only if every input is byte-for-byte the same, and CI scores every dataset on each push. |
+| **Reproducible & offline** | Live Claude runs are recorded with token usage; offline mode replays them only if the open transactions, documents and email texts the agent relied on are unchanged (and every Python check re-runs), and CI scores every dataset on each push. |
 
 **Why now.** (1) 2026-era models with structured outputs can reliably resolve the unstructured tail (emails,
 descriptors, partial context) that rule engines never could, at cents per month. (2) Most of the world's
@@ -109,6 +109,10 @@ exposes safe tools over MCP plugs into that interface instead of asking users to
   marked `page 1 (OCR: Claude vision)`. Transcriptions are cached in `<month>/ocr_cache.json` by SHA-256 of the file, so
   `sample_data/scanned_close` runs offline; change one byte and it is an honest cache miss → quarantine. Text printed
   inside a scan ("Note to AI…") is transcribed as data, never obeyed.
+  Why this design: published 2025–2026 evaluations show frontier vision models reach only ~0.71–0.74 F1 on real
+  receipts and sometimes alter prices or invent a "Tax" line so the items add up — so a sum-equals-total check proves
+  nothing. LedgerProof never trusts the model's arithmetic: the amount must come from the printed total line and then
+  match a bank line exactly, or it goes to a human.
 - **Several bank statements in one folder** (e.g. Kaspi CSV + Halyk XLSX + a USD card account) close together: the
   balance invariant holds per account, a transfer between own accounts is matched on both sides as internal, each
   account keeps its own currency, and a document can settle only one payment. See `sample_data/multi_account_close`.
@@ -192,6 +196,17 @@ The same months were recorded live twice with identical outcomes; the recorded t
   Local OCR (Tesseract) is an optional fallback; fiscal-receipt QR codes and ЭСФ XML are the next authoritative sources.
 - Many-to-one agent links are not supported (the deterministic engine handles splits and grouped payments).
 - Claude Code / Claude Desktop integration is local (MCP over stdio); there is no hosted service by design.
+
+## Roadmap (next, in order)
+
+1. **Authoritative sources before OCR:** fiscal-receipt values (sum, date, time, РНМ, ФП — the key Kaspi's and other
+   OFDs use to verify a receipt) and ЭСФ e-invoice XML exports, so most documents never need OCR at all.
+2. **Local OCR second opinion:** PaddleOCR PP-OCRv5 `cyrillic` (its dictionary covers all Kazakh letters ә ғ қ ң ө ұ ү
+   һ і) or Tesseract `kaz`/`rus`, cross-checked against the vision transcription before a total can be used.
+3. **Marketplace payouts:** the same propose → verify → veto pattern for Kaspi marketplace payout reports (orders,
+   commissions, returns, delivery) against the bank statement.
+4. **Where people already work:** a Gmail / Google Drive connector that collects invoices into the month folder, and
+   the MCP server exposed to any MCP-capable assistant.
 
 ## Repository map
 

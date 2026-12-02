@@ -161,7 +161,11 @@ class ClaudeStage:
         self.record = record and not self.offline
         self.trace: dict = {}
         if trace_path and trace_path.exists():
-            self.trace = json.loads(trace_path.read_text(encoding="utf-8"))
+            try:
+                data = json.loads(trace_path.read_text(encoding="utf-8"))
+                self.trace = data if isinstance(data, dict) else {}
+            except (OSError, ValueError):   # a damaged trace is treated as no trace, never a crash
+                self.trace = {}
         self._client = None
         self.stats = {"llm_calls": 0, "tokens_in": 0, "tokens_out": 0,
                       "verifier_accepts": 0, "verifier_rejects": 0, "python_vetoes": 0}
@@ -250,13 +254,17 @@ class ClaudeStage:
                             "Set ANTHROPIC_API_KEY for live mode.", "info")
         recorded_rounds = []
         feedback: list[str] = []
-        rounds = cached["rounds"] if self.offline else range(MAX_ROUNDS)
+        rounds = cached.get("rounds", []) if (self.offline and isinstance(cached, dict)) else range(MAX_ROUNDS)
         for r_i, r in enumerate(rounds, 1):
             state = _open_state(e)
             if not state["transactions"] or not state["documents"]:
                 break
             if self.offline:
-                proposals = [Proposal(**p["proposal"]) for p in r]
+                try:
+                    proposals = [Proposal(**p["proposal"]) for p in r]
+                except (KeyError, TypeError, ValueError):   # damaged trace entry: stop replaying, leave for a human
+                    e.say("system", "[OFFLINE] Cached trace is malformed — remaining items left for human review", "rejected")
+                    break
             else:
                 e.say("proposer", f"Round {r_i}: Claude looks for links among {len(state['transactions'])} open transactions "
                                   f"and {len(state['documents'])} documents")
@@ -268,7 +276,7 @@ class ClaudeStage:
             for idx, p in enumerate(proposals):
                 txs = [t for t in e.open_txs() if t.id in p.tx_ids]
                 docs = [d for d in e.docs() if d.id in p.doc_ids]
-                if len(txs) != len(p.tx_ids) or len(docs) != len(p.doc_ids):
+                if len(txs) != len(p.tx_ids) or len(docs) != len(p.doc_ids) or len(txs) != 1 or not docs:
                     e.say("verifier", f"Rejected {p.tx_ids}↔{p.doc_ids}: id already used or does not exist", "rejected")
                     continue
                 ok, why, rate, diff = e.amount_check(txs[0], docs) if len(txs) == 1 else (False, "many-to-one not supported", None, 0)

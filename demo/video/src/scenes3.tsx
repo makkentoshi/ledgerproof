@@ -126,7 +126,7 @@ export const Accept: React.FC = () => {
         {s1?.reasoning}
       </div>
       <NamedCursor name="Verifier" tone="light" at={130} keys={[{ f: 130, x: 1880, y: 900 }, { f: 150, x: 1300, y: 700 }]} clickAt={[154]} />
-      <div style={{ position: "absolute", left: 120, bottom: 140, width: 1680, display: "flex", gap: 18, alignItems: "flex-start", opacity: lerp(frame, 154, 168, 0, 1) }}>
+      <div style={{ position: "absolute", left: 120, bottom: 200, width: 1680, display: "flex", gap: 18, alignItems: "flex-start", opacity: lerp(frame, 154, 168, 0, 1) }}>
         <Badge kind="accept">ACCEPT · Python check passed</Badge>
         <span style={{ fontFamily: display, fontSize: 24, color: C.soft, lineHeight: 1.4 }}>“{s1?.reason.split(". ").slice(1, 3).join(". ")}.”</span>
       </div>

@@ -92,6 +92,14 @@ def is_internal(tx: Transaction) -> bool:
     return any(re.search(p, d) for p in INTERNAL_PATTERNS)
 
 
+_OWN_RE = re.compile(r"свою|своими|свой|собственн|own account|between own|между сво|өз шот", re.I)
+
+
+def is_own_wording(tx: Transaction) -> bool:
+    """Wording that says the money moves between the owner's own accounts (not merely 'перевод')."""
+    return bool(_OWN_RE.search(tx.description))
+
+
 def is_transfer_wording(tx: Transaction) -> bool:
     d = tx.description.lower()
     return is_internal(tx) or any(re.search(p, d) for p in TRANSFER_PATTERNS)
@@ -181,6 +189,8 @@ class Engine:
         """Can these documents explain this transaction's amount? Returns (ok, why, fx_rate, difference)."""
         target = abs(tx.amount)
         cur = self.cur_of(tx)
+        if tx.currency and tx.currency != cur:
+            return False, f"row currency {tx.currency} differs from account currency {cur}", None, target
         if not docs:
             return False, "no documents", None, target
         curs = {d.currency for d in docs}
@@ -267,7 +277,10 @@ class Engine:
                 if (b.amount <= 0 or b.status is not None or self.acct.get(b.id) is self.acct.get(a.id)
                         or self.cur_of(a) != self.cur_of(b) or q(b.amount) != q(-a.amount)
                         or abs((b.date - a.date).days) > TRANSFER_DAYS
-                        or not (is_transfer_wording(a) or is_transfer_wording(b))):
+                        # "Перевод ТОО Альфа за услуги" is a supplier payment, not an own transfer: require
+                        # own-account wording on one side, or transfer wording on both sides
+                        or not (is_own_wording(a) or is_own_wording(b)
+                                or (is_transfer_wording(a) and is_transfer_wording(b)))):
                     continue
                 score = abs((b.date - a.date).days) - (2 if is_transfer_wording(a) and is_transfer_wording(b) else 0)
                 if best is None or score < best[0]:

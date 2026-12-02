@@ -22,9 +22,16 @@ DEFAULT_SAMPLE = ROOT / "sample_data" / "november_close"
 def close_month(folder: Path, offline: bool = False, record: bool = False, quiet: bool = False,
                 trace: Path | None = None) -> CloseResult:
     import os
+    prev = os.environ.get("LEDGERPROOF_OFFLINE")
     if offline:   # OCR of scans must not call the API either: cache hit or honest quarantine
         os.environ["LEDGERPROOF_OFFLINE"] = "1"
-    inputs = load_inputs(folder)
+    try:
+        inputs = load_inputs(folder)
+    finally:   # long-lived UI/MCP processes: one offline run must not make later live runs offline
+        if prev is None:
+            os.environ.pop("LEDGERPROOF_OFFLINE", None)
+        else:
+            os.environ["LEDGERPROOF_OFFLINE"] = prev
     e = run_deterministic(inputs)
     stage = ClaudeStage(e, Path(trace) if trace else folder / "cached_trace.json", force_offline=offline, record=record)
     stage.outcome = stage.run()

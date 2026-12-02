@@ -285,14 +285,15 @@ def _classify_into(src_name: str, data: bytes, root: Path, seen: dict) -> None:
     base = Path(src_name).name
     if not base or base.startswith(".") or "__MACOSX" in src_name:
         return
-    if low.endswith(".csv"):
+    if low.endswith((".csv", ".xlsx", ".xlsm")):
         if base.lower().startswith("fx_rates"):
             (root / "fx_rates.csv").write_bytes(data)
-        elif "statement" not in seen:
-            seen["statement"] = base
-            (root / "statement.csv").write_bytes(data)
-        else:
-            seen.setdefault("extra_csv", []).append(base)
+        else:   # every statement keeps its own name: several accounts close together
+            seen.setdefault("statements", []).append(base)
+            seen.setdefault("statement", base)
+            (root / base).write_bytes(data)
+    elif base in ("ocr_cache.json", "cached_trace.json", "redteam_trace.json"):
+        (root / base).write_bytes(data)   # recorded OCR / Claude traces make an uploaded sample replay offline
     elif low.endswith((".pdf", ".txt", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")):  # scans go to OCR
         (root / "invoices").mkdir(exist_ok=True)
         (root / "invoices" / base).write_bytes(data)
@@ -329,7 +330,8 @@ def validate_folder(folder: Path) -> str | None:
     """Return an i18n error key, or None if the folder looks usable."""
     if not folder.is_dir():
         return "err_no_folder"
-    if not any(p.suffix.lower() == ".csv" and p.name.lower() != "fx_rates.csv" for p in folder.glob("*.csv")):
+    if not any(p.is_file() and p.suffix.lower() in (".csv", ".xlsx", ".xlsm") and p.name.lower() != "fx_rates.csv"
+               and not p.name.startswith("~$") for p in folder.iterdir()):
         return "err_no_csv"
     return None
 
@@ -490,7 +492,7 @@ def render_inputs(lang: str) -> bool:
     c1.text_input(tr(lang, "folder_label"), key="folder", help=tr(lang, "folder_help"))
     clicked = c2.button(tr(lang, "run_btn"), key="btn_run", type="primary", use_container_width=True)
     st.file_uploader(tr(lang, "upload_label"), accept_multiple_files=True,
-                     type=["csv", "pdf", "txt", "eml", "zip", "png", "jpg", "jpeg", "webp", "tif", "tiff"], key="uploads")
+                     type=["csv", "xlsx", "xlsm", "pdf", "txt", "eml", "zip", "json", "png", "jpg", "jpeg", "webp", "tif", "tiff"], key="uploads")
     return clicked
 
 

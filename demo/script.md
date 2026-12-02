@@ -1,14 +1,12 @@
-# LedgerProof — demo video (v3, English, motion-design cut)
+# LedgerProof — demo video (v3, English, sky brand)
 
-`demo/out/ledgerproof-demo.mp4` (master) and `demo/out/ledgerproof-demo-web.mp4` (x264 CRF 22, for upload) · 1920×1080 · 30 fps · 1:55.0 · no voice-over, captions on every beat. The earlier cream cut is kept as `ledgerproof-demo-v1-cream.mp4`.
+`demo/out/ledgerproof-demo.mp4` (master, sky) and `demo/out/ledgerproof-demo-web.mp4` (x264 CRF 22, for upload) · 1920×1080 · 30 fps · 1:55.0 · no voice-over, captions on every beat. The earlier cream cut is kept as `ledgerproof-demo-v1-cream.mp4`.
 
 ## Art direction
-Built from the three Pinterest references, downloaded with yt-dlp and studied frame by frame:
-- **Ground:** a dark green radial glow with grain (gradients.sh via remocn `gsh`), one **lime** accent `#D6F35B`, warm off-white ink. Taken from the "Everything starts with a spark" clip.
-- **Type:** Manrope with a directional motion blur on every word, one accent word per line. Taken from the "Designing buildings… Meet Synaps" clip.
-- **UI language:** named cursors ("Claude", "Verifier", "team"), Figma-style selection boxes, guides with a measurement pill. Taken from the "Design together" clip.
-- **Product surfaces** fly in on a tilted 3D plane with motion blur (from the email-template clip). Every surface is a real LedgerProof output (see `capture_shots.py`).
-- **Logo:** an equals sign whose top bar turns into a tick — "it balances, and it's proven". It's in `demo/logo.svg` and on the Figma page "CLAUDE REMOTION" (frame "LedgerProof — logo & palette").
+- **Main cut (sky brand, matches the LedgerProof UI):** a sky gradient `#3E9BF0 → #7FC0F7 → #CFE7FC → white`, white cards (radius 22, soft shadow), ink `#0B0F14`, blue accent `#1F7AE0`, lime `#D6F36A` for the "Claude" cursor, status colours `#15803D` / `#DC2626` / `#B45309`. Type: Inter 600 with tight tracking, Instrument Serif italic for the one accent word per line, JetBrains Mono for raw evidence.
+- **Alternative cut (dark, After Effects reference look):** `demo/out/ledgerproof-demo-v3-dark.mp4` / `-dark-web.mp4`. Same edit, dark green ground with a lime accent.
+- **Motion language** comes from the three Pinterest reference clips (downloaded with yt-dlp and studied frame by frame): words arrive with a directional motion blur, named cursors and Figma-style selection boxes, real product screens on a tilted 3D plane, macro close-ups with guides.
+- **Logo:** an ink square with an equals sign whose top bar turns into a tick, plus "Ledger" in Inter and "Proof" in blue serif italic. Variants are in `assets/` (UI session), `demo/logo.svg`, and Figma.
 
 ## Shot list (v3 — English, judge-driven order)
 | # | Time | Scene id | On screen | Caption |
