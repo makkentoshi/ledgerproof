@@ -116,7 +116,11 @@ div[class*="st-key-card"] { background: var(--card) !important; border: 1px soli
 .lp-eq span { display:block; font-size:.72rem; color: var(--mut); }
 .lp-eq b { font-weight:600; font-size:.92rem; color: var(--ink); font-variant-numeric: tabular-nums; white-space:nowrap; }
 .lp-bar { display:flex; height:10px; border-radius:999px; overflow:hidden; background: var(--soft); margin:.2rem 0 .6rem; }
-.lp-bar i { display:block; background: var(--ink); } .lp-bar i + i { background: var(--blue); }
+.lp-bar i { display:block; background: var(--ink); } .lp-bar i.c { background: var(--blue); } .lp-bar i.h { background: #F59E0B; }
+.lp-leg { display:flex; flex-wrap:wrap; gap:.35rem .9rem; font-size:.8rem; color: var(--ink2); }
+.lp-leg span::before { content:""; display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:.35rem; background: var(--ink); }
+.lp-leg span.c::before { background: var(--blue); } .lp-leg span.h::before { background:#F59E0B; }
+.lp-mode.warn { background:#FEF3C7; color:#92400E; border-color:#F59E0B; } .lp-mode.warn .dot { background:#F59E0B; }
 .lp-stats { display:flex; flex-wrap:wrap; gap:8px; margin: 14px 0 6px; }
 .lp-stats span { background: rgba(255,255,255,.9); border:1px solid var(--line); border-radius:999px; padding:.38rem .85rem; font-size:.84rem; color: var(--ink2); }
 .lp-stats b { font-weight:600; color: var(--ink); margin-right:.25rem; }
@@ -369,7 +373,9 @@ def _usage(result) -> dict:
     agent_tx = {t for m in result.matches if m.kind == "agent" and m.status != "rejected" for t in m.tx_ids}
     u.setdefault("total_txs", len(txs))
     u.setdefault("agent_txs", len(agent_tx))
-    u.setdefault("deterministic_txs", u["total_txs"] - u["agent_txs"])
+    u.setdefault("deterministic_txs", sum(1 for t in txs if t.status in ("matched", "duplicate", "internal")
+                                          and t.id not in agent_tx))
+    u.setdefault("review_txs", max(0, u["total_txs"] - u["deterministic_txs"] - u["agent_txs"]))
     if "deterministic_pct" not in u:
         u["deterministic_pct"] = round(100 * u["deterministic_txs"] / u["total_txs"], 1) if u["total_txs"] else 0
     u.setdefault("verifier_accepts", sum(1 for m in result.matches if m.kind == "agent" and m.status == "verified"))
@@ -387,10 +393,17 @@ def _open_issues(result) -> list:
 
 # ----------------------------------------------------------------- page blocks
 def render_nav(lang: str, is_live: bool) -> None:
-    mode = tr(lang, "mode_live" if is_live else "mode_offline")
+    run_ = st.session_state.get("run")
+    stage = (getattr(run_["result"], "usage", None) or {}).get("agent_stage") if run_ else None
+    if stage == "offline-no-trace":
+        mode, cls = tr(lang, "mode_no_trace"), "warn"
+    elif stage == "live" or (stage is None and is_live):
+        mode, cls = tr(lang, "mode_live"), "live"
+    else:
+        mode, cls = tr(lang, "mode_offline"), ""
     st.markdown(
         f'<div class="lp-nav"><div class="lp-brand">{MARK_SVG}<span>Ledger<i>Proof</i></span></div>'
-        f'<span class="lp-mode {"live" if is_live else ""}"><span class="dot"></span>{esc(mode)}</span></div>',
+        f'<span class="lp-mode {cls}"><span class="dot"></span>{esc(mode)}</span></div>',
         unsafe_allow_html=True)
     _, a, b = st.columns([3.2, 1.1, 1.3], vertical_alignment="center")
     a.radio("Language", list(LANGS), format_func=LANGS.get, key="lang", horizontal=True, label_visibility="collapsed")
@@ -458,8 +471,8 @@ def render_bento(lang: str, result) -> None:
     pct = float(u.get("deterministic_pct") or 0)
     tok = None if u.get("tokens_in") is None else (u.get("tokens_in") or 0) + (u.get("tokens_out") or 0)
     acc, rej = u.get("verifier_accepts") or 0, u.get("verifier_rejects") or 0
-    rest = max(0, (u.get("total_txs") or 0) - (u.get("deterministic_txs") or 0) - (u.get("agent_txs") or 0))
-    rest_txt = esc(tr(lang, "share_rest", n=rest)) if rest else ""
+    tot = u.get("total_txs") or 0
+    w = lambda k: (100 * (u.get(k) or 0) / tot) if tot else 0  # noqa: E731
     st.markdown(
         f"""<div class="lp-bento">
         <div class="lp-card"><div class="lp-row"><span class="lp-t">{esc(tr(lang, 'balance_label'))}</span>
@@ -472,8 +485,11 @@ def render_bento(lang: str, result) -> None:
         <div class="lp-card"><div class="lp-row"><span class="lp-t">{esc(tr(lang, 'split_title'))}</span>
           <span class="lp-chip lime">Decimal</span></div>
           <div class="lp-big">{pct:g}%</div>
-          <div class="lp-bar"><i style="width:{pct}%"></i><i style="width:{100 - pct}%"></i></div>
-          <div class="lp-s">{esc(tr(lang, 'share_of', det=u['deterministic_txs'], total=u['total_txs'], llm=u['agent_txs']))}{rest_txt}</div></div>
+          <div class="lp-bar"><i style="width:{w('deterministic_txs')}%"></i><i class="c" style="width:{w('agent_txs')}%"></i><i class="h" style="width:{w('review_txs')}%"></i></div>
+          <div class="lp-leg"><span><b>{u['deterministic_txs']}</b> {esc(tr(lang, 'split_det'))}</span>
+          <span class="c"><b>{u['agent_txs']}</b> {esc(tr(lang, 'split_llm'))}</span>
+          <span class="h"><b>{u['review_txs']}</b> {esc(tr(lang, 'split_review'))}</span></div>
+          <div class="lp-s" style="margin-top:.35rem">{esc(tr(lang, 'split_of', total=tot))}</div></div>
         <div class="lp-card"><div class="lp-row"><span class="lp-t">{esc(tr(lang, 'claude_card'))}</span>
           <span class="lp-chip {'bad' if rej else 'ok'}">{'✘ ' + str(rej) + ' ' + esc(tr(lang, 'verdict_reject')) if rej else '✔ ' + esc(tr(lang, 'verdict_accept'))}</span></div>
           <div class="lp-big">{acc}<small>/ {acc + rej}</small></div>

@@ -1,6 +1,6 @@
 # LedgerProof — demo video (v2, motion-design cut)
 
-`demo/out/ledgerproof-demo.mp4` · 1920×1080 · 30 fps · 1:55.5 · no voice-over, captions on every beat.
+`demo/out/ledgerproof-demo.mp4` (112 MB master) and `demo/out/ledgerproof-demo-web.mp4` (44 MB, x264 CRF 22, for upload) · 1920×1080 · 30 fps · 1:55.5 · no voice-over, captions on every beat. The earlier cream cut is kept as `ledgerproof-demo-v1-cream.mp4`.
 
 ## Art direction
 Built from the three Pinterest references, downloaded with yt-dlp and studied frame by frame:

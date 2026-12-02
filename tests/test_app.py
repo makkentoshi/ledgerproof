@@ -34,7 +34,7 @@ def test_sample_offline_run_shows_balance_card():
     assert "OFFLINE" in text
     assert "Agent Verification Trace" in text and "Raw evidence" in text
     assert "Quarantined input" in text  # quarantine is surfaced at the top, not hidden
-    assert "Deterministic vs LLM split" in text
+    assert "Deterministic vs LLM split" in text and "routed to human review" in text
     assert "Needs attention" in " ".join(t.label for t in at.tabs)
 
 
