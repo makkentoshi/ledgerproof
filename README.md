@@ -233,4 +233,6 @@ The same months were recorded live twice with identical outcomes; the recorded t
 | `tests/` | parsers, exporters, UI, MCP, competitor cases, adversarial and veto tests |
 
 Third-party: anthropic (MIT), pydantic (MIT), openpyxl (MIT), pypdf (BSD-3), mcp (MIT), streamlit (Apache-2.0),
-fpdf2 (LGPL-3, sample generation only), pytest (MIT). Demo video: Remotion + remocn (MIT).
+fpdf2 (LGPL-3, sample generation only), pytest (MIT). Demo video: Remotion + remocn components (MIT); narration is
+AI-synthesized (OpenAI gpt-audio, voice "onyx", via OpenRouter; lines in `demo/vo_lines.tsv`); sound effects are
+generated locally by `demo/make_sfx.py`. Full list: [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md).
