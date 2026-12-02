@@ -9,3 +9,7 @@ out/
 site/refs/
 .wrangler/
 .dev.vars
+
+# copyrighted background-music experiments: local only, never commit
+demo/video/public/music/
+demo/out/
