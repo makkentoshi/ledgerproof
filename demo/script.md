@@ -1,41 +1,49 @@
-# LedgerProof — demo video script (≤ 2:00, 1920×1080, 30 fps)
+# LedgerProof — demo video (v2, motion-design cut)
 
-Status: **skeleton cut**. The scenes, timings, camera moves and captions are fixed. Product screens are
-**slots** (`video/src/shots.ts`) that show a dashed placeholder until a real screenshot is dropped in,
-because the UI is still changing. Figures come from a real offline run with the recorded Claude trace
-(`out/demo_video`, `python -m ledgerproof eval`, refreshed 15:45) and live in `video/src/data.ts`.
+`demo/out/ledgerproof-demo.mp4` · 1920×1080 · 30 fps · 1:55.5 · no voice-over, captions on every beat.
 
-No voice-over. Captions are on screen for every beat.
+## Art direction
+Built from the three Pinterest references, downloaded with yt-dlp and studied frame by frame:
+- **Ground:** a dark green radial glow with grain (gradients.sh via remocn `gsh`), one **lime** accent `#D6F35B`, warm off-white ink. Taken from the "Everything starts with a spark" clip.
+- **Type:** Manrope with a directional motion blur on every word, one accent word per line. Taken from the "Designing buildings… Meet Synaps" clip.
+- **UI language:** named cursors ("Claude", "Verifier", "team"), Figma-style selection boxes, guides with a measurement pill. Taken from the "Design together" clip.
+- **Product surfaces** fly in on a tilted 3D plane with motion blur (from the email-template clip). Every surface is a real LedgerProof output (see `capture_shots.py`).
+- **Logo:** an equals sign whose top bar turns into a tick — "it balances, and it's proven". It's in `demo/logo.svg` and on the Figma page "CLAUDE REMOTION" (frame "LedgerProof — logo & palette").
 
-| # | Time | Scene (`Root.tsx` id) | On screen | Camera | Caption | Screen slot |
-|---|------|------|-----------|--------|---------|-------------|
-| 1 | 0:00–0:12 | `hook` | Pill "Everyday track · Claude Code Build Day Astana"; remocn **SerifRise** "Closing the month / *by hand.*"; then "Every month, a freelancer matches three sources *line by line.*" + 3 cards (bank CSV, invoices, supplier emails) | static | "LedgerProof — a local month-end close agent for freelancers and sole proprietors." → "Hours of matching every month — and duplicate charges and missing receipts still slip through." | — |
-| 2 | 0:12–0:30 | `mess` | Real file names of `sample_data/november_close` appear one by one: cp1251 CSV, struck-through bad row `2026-13-45`, 12 PDFs, `corrupted_scan.pdf 0 bytes`, 5 .eml (newsletter dimmed). Folder slides left, terminal types `python -m ledgerproof run …` and prints the real log lines | folder slides from centre to left | "A real month: a cp1251 bank export, 12 PDFs, a 0-byte scan, 6 emails — one is spam. One command." | `terminalRun` (faux terminal with real log text until set) |
-| 3 | 0:30–0:48 | `engine` | "Python does the arithmetic. *Every tenge.*" + match cards: TX001↔INV-201 exact; TX005 AWS EMEA ↔ EUINKZ26-1187 fx 60.00 USD × 512.04 = 30 722.40; TX004 = INV-101 + INV-102, 1 450 000.00 = 900 000.00 + 550 000.00; TX006↔INV-104 adjusted 400 000 → 350 000 (quote from `serikov_discount.eml`); TX003 duplicate of TX002. Right: report.html scrolling | slow push 1.0 → 1.05 | "Exact, FX with the bank's rate, split payments, a discount found in an email — and a duplicate charge flagged." | `reportTop` |
-| 4 | 0:48–1:02 | `agent` | Two columns: "Claude · proposer" (real trace: KARIMOVA AIGERIM P2P ↔ INV-202 via `karimov_payment.eml`; PAYONEER*UPWORK 500.00 USD ↔ INV-204 Acme Labs) and "Verifier · isolated" with accept + verbatim reasons (trace: 2 accepted, 0 rejected); then card "not a stub": delete `emails/karimov_payment.eml` → replay refuses (real log line) | push toward verifier 1.0 → 1.1 | "What the engine can't match, Claude links with evidence. A separate verifier sees only the link and raw snippets — and can say no." | data: `src/agent-trace.json` (fill from `cached_trace.json`), `agentTrace` |
-| 5 | 1:02–1:09 | `invariant` | 2 450 000.00 + (−1 150 488.00) − 1 294 512.00 = **5 000.00**, "= quarantined line 10 · 2026-13-45;СБОЙ ЭКСПОРТА БАНКА;-5 000,00", tag "explained by quarantine · needs manual review" | breathe 0.97 → 1.03 | "The month must close to 0.00. It's off by 5 000.00 — LedgerProof traces it to the broken bank line it quarantined and flags it for review instead of hiding it." | — |
-| 6a | 1:07–1:14 | `outputs` | "A spreadsheet that stays alive" | push into formula cell 1.0 → 1.35 | "monthly_close.xlsx — live =SUM / =COUNTIF formulas, so the accountant can change a line and watch the difference." | `xlsxSummary` |
-| 6b | 1:14–1:22 | `outputs` | "Every number has a source" | pan left → right at 1.25 | "Evidence Audit Trail: file, line or page, and the quoted text behind every match." | `xlsxAudit` |
-| 6c | 1:22–1:29 | `outputs` | "The email you'd write anyway" | push down 1.05 → 1.2 | "A ready dispute to the bank for the duplicate Figma charge — plus document requests and a summary for the accountant." | `emlDispute` |
-| 6d | 1:29–1:36 | `outputs` | "Straight into the books" | drift 1.0 → 1.12 | "accounting_import.csv for the accounting system, and report.html to review it all in a browser." | `csvImport` |
-| 7 | 1:36–1:49 | `proof` | Eval table (real rows), terminal slot, card "OFFLINE / CACHED TRACE — No API key? Same close, same proof." + KM-3391 trap | drift 1.0 → 1.03 | "15/15 statuses, 10/10 links, every check PASS against ground truth — and it works offline, with no API key, by replaying a verified Claude trace." | `evalRun` |
-| 8 | 1:49–1:56 | `built` | "Built with *Claude Code.*" — Subagents / Isolated verifier / Eval-first | drift 1.0 → 1.04 | "Built in one day with Claude Code: subagents, an isolated verifier, eval-first." | `claudeCode` |
-| 9 | 1:56–1:59 | `end` | SerifRise "Close the month. / *Prove every line.*" + LedgerProof · Everyday track · `Everyday/ledgerproof/README.md` | — | (end card text) | — |
+## Shot list
+| # | Time | Scene id | What's on screen | remocn / kit | Caption |
+|---|------|----------|------------------|--------------|---------|
+| 1 | 0:00–0:07 | `open` | Track pill "Everyday track · Claude Code Build Day Astana"; "Every month, freelancers close the books **by hand.**" → "Hours of matching. Missed **duplicates.** Lost receipts." | KineticLine, TrackPill | Every month a freelancer matches a bank statement against invoices and emails — and still loses money on duplicates and missing receipts. |
+| 2 | 0:07–0:12.5 | `looks` | "Month-end close starts with *this*." Thumbnail grows into the real cp1251 CSV opened as UTF-8 (mojibake) | **looks-like-this** | The bank export is cp1251. Open it as UTF-8 and half the descriptions are gone. |
+| 3 | 0:12.5–0:17.5 | `meet` | "Meet" → the logo mark draws, letters fly in, "A local month-end close agent" | Logo, Streak | LedgerProof — runs on your laptop, reads the folder you already have. |
+| 4 | 0:17.5–0:26 | `folder` | Shards of the real files (bank CSV, INV-101, karimov email, 0-byte scan, spam newsletter, AWS invoice) snap into a grid: "One folder. One command." | **shards-to-grid** | A real month: cp1251 bank CSV, 12 invoices, a 0-byte scan, 6 emails — one of them spam. |
+| 5 | 0:26–0:32 | `command` | Real terminal output of `python -m ledgerproof run --offline` flies in on a 3D plane | Tilt | One command. Offline here: no API key, replaying a verified Claude trace. |
+| 6 | 0:32–0:42 | `engine` | Camera tours the Reconciled sheet: duplicate TX003, split 1 450 000.00 = 900 000.00 + 550 000.00, fx 60.00 USD × 512.04 = 30 722.40, adjusted 400 000 → 350 000 | **screenshot-tour** | Step 1 — Python Decimal does the money: exact, FX, split payments, email discounts, duplicates. |
+| 7 | 0:42–0:57 | `agent` | "**Claude** proposes. An isolated verifier disposes." Cursor "Claude" selects the bank line KARIMOVA AIGERIM P2P and the sentence in karimov_payment.eml; its real reasoning appears. Cursor "Verifier" lands; real verdict quote. Then PAYONEER*UPWORK ↔ INV-204 via acme_payment.eml | NamedCursor, SelectBox | Step 2 — Claude links what rules can't, with quotes as evidence. A separate verifier sees only the link and raw snippets. |
+| 8 | 0:57–1:03.5 | `notstub` | "What if we delete the email?" → "Delete the email and the link is gone." next to the real refusal log | **shot-answers** | Remove karimov_payment.eml and the replay refuses: no evidence, no link. It is not a stub. |
+| 9 | 1:03.5–1:10.5 | `balance` | 2 450 000.00 + (−1 150 488.00) − 1 294 512.00 = **5 000.00**; guides + pill "= quarantined line 10 · -5 000,00"; tag "explained · needs manual review" | KineticLine, Guides | The month should close to 0.00. It's off by 5 000.00 — traced to the broken bank line it quarantined, and flagged instead of hidden. |
+| 10 | 1:10.5–1:17 | `formula` | Macro on `=SUM(Reconciled!D2:D16)`, pull back to the Summary sheet | **up-close** | Step 3 — monthly_close.xlsx keeps live formulas: change a line and the difference recalculates. |
+| 11 | 1:17–1:23.5 | `beforeafter` | Bank export ↔ Reconciled sheet, "Same month. Reconciled." | **before-after** | Every line ends in exactly one status, with file, line and quote behind it. |
+| 12 | 1:23.5–1:30.5 | `outputs` | Grid montage: report.html, Summary, dispute .eml, accounting_import.csv, Evidence Audit Trail, eval, Reconciled, emails, invoice | **grid-montage** | Ready to use: XLSX with an Evidence Audit Trail, a dispute email to the bank, accounting_import.csv, report.html. |
+| 13 | 1:30.5–1:40.5 | `proof` | "Scored against **ground truth.**" 15/15 statuses · 10/10 links · 100% precision · 0 crashes; real eval terminal on a 3D plane | Tilt | python -m ledgerproof eval — every check PASS; the same result offline, with no API key. |
+| 14 | 1:40.5–1:48.5 | `built` | "Built with Claude Code." with a selection box and cursor "team"; subagents / isolated verifier / eval-first / `/close-month` skill | SelectBox, NamedCursor | Built in one day with Claude Code: subagents, an isolated verifier, eval-first, and a /close-month skill. |
+| 15 | 1:48.5–1:55.5 | `end` | Logo, "Close the month. Prove every **line.**", track + `Everyday/ledgerproof/README.md` | Logo | — |
 
-Transitions: remocn `focusPull` (30 frames) between every scene. Total 3 593 frames = 1:59.8.
+## Real data sources
+All numbers come from `out/demo_video` (offline run with `sample_data/november_close/cached_trace.json`) and `python -m ledgerproof eval`, re-captured by `demo/capture_shots.py` → `video/public/shots/*.png`, `run.txt`, `eval.txt`. The refusal shot comes from a copy of `november_close` without `karimov_payment.eml`, made in a scratch folder. `sample_data` was not touched.
 
-## To finish once the UI is frozen
-0. Figures and agent trace are already current (15:45). Only screens remain.
-1. `powershell -File demo\capture.ps1` (re-runs offline + eval, re-shoots report.html).
-2. Paste the real numbers from `public/shots/run.txt` / `eval.txt` into `src/data.ts` (`RUN_LINES`, `EVAL_ROWS`).
-3. Fill `src/agent-trace.json` from `sample_data/november_close/cached_trace.json` (steps: tx, bank, doc, docLabel, reasoning, verdict, reason). Use a real rejection if the trace has one.
-4. Screenshot XLSX / .eml / CSV / Claude Code at 1420×700 into `public/shots/`, set keys in `src/shots.ts`.
-5. `cd demo\video; npx remotion render LedgerProofDemo ..\out\ledgerproof-demo.mp4`
-6. Hero still: `npx remotion still scene-engine ..\hero.png --frame=420`
+## Re-render after UI changes
+```powershell
+.venv\Scripts\python.exe demo\capture_shots.py <path-to-refusal-log>
+```
+```powershell
+cd demo\video; npx remotion render LedgerProofDemo ..\out\ledgerproof-demo.mp4 --gl=angle
+```
+`--gl=angle` is required: the green ground is WebGL. Scene lengths are in `src/Root.tsx`, copy and figures in `src/data.ts` / `src/scenes2.tsx`.
 
 ## Third-party components and licences
-- Remotion 4.0.548 (`remotion`, `@remotion/cli`, `@remotion/transitions`, `@remotion/google-fonts`) — Remotion License (free for individuals and teams of ≤ 3; check team size).
-- remocn components copied via shadcn: `serif-rise`, `focus-pull`, `soft-blur-in` + helpers `glide`, `frame-rate`, `timeline` — MIT.
-- Fonts via Google Fonts: Instrument Serif, Inter, JetBrains Mono, Bricolage Grotesque (inside SerifRise) — SIL Open Font License 1.1.
-- React 18.3.1 — MIT.
-- No Anthropic/Claude logos or brand assets are used; "Claude Code" appears only as text naming the tool.
+- remocn (MIT), copied via shadcn: looks-like-this, shards-to-grid, screenshot-tour, shot-answers, up-close, before-after, grid-montage, plus helpers gsh, glide, frame-rate, timeline. Also installed but not used in v2: serif-rise, focus-pull, soft-blur-in, selection-snap, first-light, sheen-slide-in.
+- Remotion 4.0.548 — Remotion License (free for individuals and companies of up to 3 people).
+- Fonts: Manrope, JetBrains Mono (SIL OFL 1.1) via @remotion/google-fonts.
+- yt-dlp (Unlicense) and imageio-ffmpeg, used only locally to study the reference clips. No reference footage is in the video.
+- No Anthropic/Claude logos or brand assets. "Claude" appears only as text and as a cursor label.

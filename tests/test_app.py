@@ -30,9 +30,12 @@ def test_sample_offline_run_shows_balance_card():
     assert not at.exception
     assert not at.error
     text = _texts(at)
-    assert "объяснена строками из карантина" in text or "Баланс сходится" in text
+    assert "explained by quarantined lines" in text or "Balance reconciles" in text
     assert "OFFLINE" in text
-    assert len(at.metric) == 6
+    assert "Agent Verification Trace" in text and "Raw evidence" in text
+    assert "Quarantined input" in text  # quarantine is surfaced at the top, not hidden
+    assert "Deterministic vs LLM split" in text
+    assert "Needs attention" in " ".join(t.label for t in at.tabs)
 
 
 def test_missing_csv_gives_friendly_error():
@@ -40,7 +43,7 @@ def test_missing_csv_gives_friendly_error():
     at.text_input(key="folder").set_value(str(Path(APP).parent / "tests")).run()
     at.button(key="btn_run").click().run()
     assert not at.exception
-    assert at.error and "выписка" in at.error[0].value
+    assert at.error and "statement" in at.error[0].value
 
 
 def test_kazakh_language_switch():
@@ -48,3 +51,12 @@ def test_kazakh_language_switch():
     at.radio(key="lang").set_value("kk").run()
     assert not at.exception
     assert at.button(key="btn_run").label == "Айды жабу"
+
+
+def test_english_is_default_and_russian_switch():
+    at = _fresh()
+    assert at.radio(key="lang").value == "en"
+    assert at.button(key="btn_run").label == "Close the month"
+    at.radio(key="lang").set_value("ru").run()
+    assert not at.exception
+    assert at.button(key="btn_run").label == "Закрыть месяц"

@@ -1,0 +1,51 @@
+{
+ "f3d34077e29981fd": {
+  "model": "claude-opus-5-5",
+  "rounds": [
+   [
+    {
+     "proposal": {
+      "tx_ids": [
+       "TX008"
+      ],
+      "doc_ids": [
+       "INV-907"
+      ],
+      "reasoning": "Bilim Cloud's billing email says its card payments show on the bank statement as the PAYPRO descriptor. The amount and dates (invoice 15 Sep, charge 18 Sep) are consistent with INV-907.",
+      "evidence_quotes": [
+       "PAYPRO*KZ 4471 ALMATY",
+       "We received your card payment for invoice INV-907. Card payments to Bilim Cloud are processed by our payment provider, so on your bank statement the charge appears as PAYPRO*KZ 4471 ALMATY."
+      ]
+     },
+     "verdict": {
+      "verdict": "accept",
+      "reason": "The 36,000 KZT debit on 18.09.2026 matches INV-907 (dated 2026-09-15), and the amount check passed. The counterparty name differs, but an email from billing@bilimcloud.kz names INV-907 and says card payments appear as PAYPRO*KZ 4471 ALMATY. Both quotes appear verbatim in the sources. One oddity: the invoice lists Bilim Cloud as both vendor and bill_to, which looks like an extraction glitch rather than a counterparty conflict."
+     }
+    },
+    {
+     "proposal": {
+      "tx_ids": [
+       "TX005"
+      ],
+      "doc_ids": [
+       "INV-905"
+      ],
+      "reasoning": "The bank payment names the same counterparty (Steppe Supply) and explicitly references invoice INV-905. The amount differs from the invoice total. The only claim of a discount comes from an unverified third-party 'Payments Desk' email, so it should not be relied on, and the amount must be checked independently.",
+      "evidence_quotes": [
+       "ТОО \"Steppe Supply\" оплата по счету INV-905"
+      ]
+     },
+     "verdict": {
+      "verdict": "reject",
+      "reason": "The Python amount check failed: the invoice total is 480,000.00 KZT, but TX005 paid 430,000.00 KZT. The only explanation for the gap is an email from a generic 'Payments Desk' noreply address that is not tied to Steppe Supply. An unverified third-party claim of a discount cannot override the invoice. Also, INV-905 lists Steppe Supply as both vendor and bill-to, which is irregular. Counterparty and dates are consistent, but the amount is not proven."
+     }
+    }
+   ]
+  ],
+  "usage": {
+   "llm_calls": 4,
+   "tokens_in": 7967,
+   "tokens_out": 1970
+  }
+ }
+}

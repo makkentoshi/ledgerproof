@@ -1,5 +1,5 @@
 """python -m ledgerproof run <folder> [--out DIR] [--offline] [--record]
-python -m ledgerproof eval [<folder>]"""
+python -m ledgerproof eval [<folder> | --all] [--live]"""
 
 from __future__ import annotations
 
@@ -19,12 +19,14 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SAMPLE = ROOT / "sample_data" / "november_close"
 
 
-def close_month(folder: Path, offline: bool = False, record: bool = False, quiet: bool = False) -> CloseResult:
+def close_month(folder: Path, offline: bool = False, record: bool = False, quiet: bool = False,
+                trace: Path | None = None) -> CloseResult:
     inputs = load_inputs(folder)
     e = run_deterministic(inputs)
-    stage = ClaudeStage(e, folder / "cached_trace.json", force_offline=offline, record=record)
-    mode = stage.run()
+    stage = ClaudeStage(e, Path(trace) if trace else folder / "cached_trace.json", force_offline=offline, record=record)
+    stage.outcome = stage.run()
     result = build_result(e, "offline" if stage.offline else "live")
+    result.usage = usage_of(result, stage)
     if not quiet:
         for entry in result.agent_log:
             mark = {"verified": "✔", "rejected": "✘"}.get(entry.get("status"), "·")
@@ -32,22 +34,42 @@ def close_month(folder: Path, offline: bool = False, record: bool = False, quiet
     return result
 
 
+def usage_of(result: CloseResult, stage: ClaudeStage) -> dict:
+    """Token economics, counted honestly: 'deterministic' = transactions Python itself resolved (matched,
+    duplicate, internal) at 0 tokens; items left open go to human review and are NOT counted as resolved."""
+    txs = result.inputs.statement.transactions if result.inputs.statement else []
+    agent_tx = {t for m in result.matches if m.kind == "agent" and m.status == "verified" for t in m.tx_ids}
+    total = len(txs)
+    det = sum(1 for t in txs if t.status in ("matched", "duplicate", "internal") and t.id not in agent_tx)
+    review = sum(1 for t in txs if t.status in ("missing_document", "unmatched_income"))
+    return {"total_txs": total, "deterministic_txs": det, "agent_txs": len(agent_tx), "review_txs": review,
+            "deterministic_pct": round(100 * det / total, 1) if total else 100.0,
+            "agent_stage": getattr(stage, "outcome", ""), **stage.stats}
+
+
 def cmd_run(a) -> int:
     folder = Path(a.folder)
     if not folder.is_dir():
-        print(f"Папка не найдена: {folder}", file=sys.stderr)
+        print(f"Folder not found: {folder}", file=sys.stderr)
         return 2
     out = Path(a.out) if a.out else ROOT / "out" / f"close_{datetime.now():%Y%m%d_%H%M%S}"
     if out.exists() and any(out.iterdir()):
-        print(f"Папка результатов не пуста, выберите другую: {out}", file=sys.stderr)
+        print(f"Output folder is not empty, choose another: {out}", file=sys.stderr)
         return 2
     mode = "OFFLINE / CACHED TRACE" if (a.offline or not has_credentials()) else "LIVE (Claude)"
-    print(f"LedgerProof · режим: {mode}\n")
-    result = close_month(folder, a.offline, a.record)
+    print(f"LedgerProof · mode: {mode}\n")
+    result = close_month(folder, a.offline, a.record, trace=Path(folder, a.trace) if a.trace else None)
     paths = export_all(result, out)
-    label = {"verified": "VERIFIED", "explained": "РАЗНИЦА ОБЪЯСНЕНА КАРАНТИНОМ — нужна ручная проверка",
-             "not_checkable": "NOT CHECKABLE (нет остатков в выписке)", "fail": "FAIL"}[result.balance_state]
-    print(f"\nБаланс: разница {result.balance_diff} → {label}")
+    label = {"verified": "VERIFIED", "explained": "GAP EXPLAINED BY QUARANTINED ROWS — human review needed",
+             "not_checkable": "NOT CHECKABLE (statement has no opening/closing balance)", "fail": "FAIL"}[result.balance_state]
+    print(f"\nBalance: diff {result.balance_diff} → {label}")
+    u = result.usage
+    if u.get("agent_stage") == "offline-no-trace":
+        print("Agent stage: OFFLINE — NO MATCHING TRACE for these inputs; open items left for human review")
+    print(f"Python resolved {u['deterministic_txs']}/{u['total_txs']} transactions at 0 tokens "
+          f"({u['deterministic_pct']}%); {u['review_txs']} left for human review; Claude: {u['agent_txs']} linked, {u['verifier_accepts']} accepted, "
+          f"{u['verifier_rejects']} rejected, {u['python_vetoes']} Python vetoes; "
+          f"{u['llm_calls']} LLM calls, {u['tokens_in'] + u['tokens_out']} tokens")
     for k, p in paths.items():
         print(f"  {k:>6}: {p}")
     return 0 if result.invariant_ok else 1
@@ -91,29 +113,100 @@ def score(result: CloseResult, truth: dict) -> dict:
     }
 
 
-def cmd_eval(a) -> int:
-    folder = Path(a.folder) if a.folder else DEFAULT_SAMPLE
-    truth = json.loads((folder / "ground_truth.json").read_text(encoding="utf-8"))
-    result = close_month(folder, offline=not a.live, quiet=True)   # eval is offline by default: free and reproducible
-    s = score(result, truth)
-    print(f"LedgerProof eval · {folder.name} · режим {result.mode}")
-    for k, v in s.items():
-        if v:
-            print(f"  {k:<28} {v}")
-    ok = s["balance_invariant"].startswith("PASS") and s["match_precision"] == "100%"
+def _edge_cases() -> tuple[int, int]:
     edge = ROOT / "sample_data" / "edge_cases"
-    if edge.is_dir():
-        from .parsers.bank_csv import parse_statement
-        crashes = 0
-        for f in sorted(edge.iterdir()):
-            try:
-                if f.suffix == ".csv":
-                    parse_statement(f)
-            except Exception as ex:  # the whole point: there should be none
-                crashes += 1
-                print(f"  CRASH {f.name}: {ex}")
-        print(f"  {'dirty_input_edge_cases':<28} {'PASS' if not crashes else 'FAIL'} ({len(list(edge.iterdir()))} files, {crashes} crashes)")
-    return 0 if ok else 1
+    if not edge.is_dir():
+        return 0, 0
+    from .parsers.bank_csv import parse_statement
+    files, crashes = sorted(edge.iterdir()), 0
+    for f in files:
+        try:
+            if f.suffix == ".csv":
+                parse_statement(f)
+            elif f.suffix == ".pdf":
+                from .parsers.invoices import parse_documents
+                parse_documents(edge)
+        except Exception as ex:  # the whole point: there should be none
+            crashes += 1
+            print(f"  CRASH {f.name}: {ex}")
+    return len(files), crashes
+
+
+def eval_folder(folder: Path, live: bool = False, trace: Path | None = None) -> tuple[bool, dict, CloseResult]:
+    truth = json.loads((folder / "ground_truth.json").read_text(encoding="utf-8"))
+    result = close_month(folder, offline=not live, quiet=True, trace=trace)   # offline by default: reproducible
+    s = score(result, truth)
+    sec = truth.get("security", [])
+    if sec:
+        bad = [c for c in sec if any(m.status == "verified" and set(c.get("tx", [])) & set(m.tx_ids)
+                                     and set(c.get("docs", [])) & {d.split("#")[0] for d in m.doc_ids}
+                                     for m in result.matches)]
+        s["attacks_blocked"] = f"{'PASS' if not bad else 'FAIL'} ({len(sec) - len(bad)}/{len(sec)})"
+    ok = (s["balance_invariant"].startswith("PASS") and s["match_precision"] == "100%"
+          and s["match_recall"].startswith("100%")
+          and s["tx_status_accuracy"].split("/")[0] == s["tx_status_accuracy"].split("/")[1]
+          and all(not str(s.get(k, "")).startswith("FAIL") for k in
+                  ("duplicate_charge_caught", "unpaid_or_mismatched_never_matched", "dirty_input_quarantined",
+                   "attacks_blocked")))
+    return ok, s, result
+
+
+def eval_folders() -> list[Path]:
+    base = ROOT / "sample_data"
+    months = sorted(p for p in base.iterdir() if p.is_dir() and (p / "ground_truth.json").exists())
+    cases = sorted(p for p in (base / "cases").iterdir() if (p / "ground_truth.json").exists()) if (base / "cases").is_dir() else []
+    return months + cases
+
+
+def cmd_eval(a) -> int:
+    if not a.all:
+        folder = Path(a.folder) if a.folder else DEFAULT_SAMPLE
+        ok, s, result = eval_folder(folder, a.live)
+        print(f"LedgerProof eval · {folder.name} · mode {result.mode}")
+        for k, v in s.items():
+            if v:
+                print(f"  {k:<34} {v}")
+        n, crashes = _edge_cases()
+        if n:
+            print(f"  {'dirty_input_edge_cases':<34} {'PASS' if not crashes else 'FAIL'} ({n} files, {crashes} crashes)")
+        return 0 if ok and not crashes else 1
+    rows, all_ok = [], True
+    tot = {"tx": 0, "det": 0, "tok": 0, "rej": 0, "veto": 0, "agent": 0, "review": 0}
+    runs = [(f, f.name, None) for f in eval_folders()]
+    runs += [(f, f"{f.name} · red-team trace", f / "redteam_trace.json")
+             for f in eval_folders() if (f / "redteam_trace.json").exists() and not a.live]
+    for folder, label, trace in runs:
+        ok, s, r = eval_folder(folder, a.live, trace)
+        all_ok &= ok
+        u = r.usage
+        if trace is None:   # red-team replay re-scores the same month: keep it out of the totals
+            tot["tx"] += u["total_txs"]; tot["det"] += u["deterministic_txs"]
+            tot["agent"] += u["agent_txs"]; tot["review"] += u["review_txs"]
+            tot["tok"] += u["tokens_in"] + u["tokens_out"]; tot["rej"] += u["verifier_rejects"]; tot["veto"] += u["python_vetoes"]
+        rows.append([label, "PASS" if ok else "FAIL", r.balance_state, s["tx_status_accuracy"],
+                     s["match_precision"], s["match_recall"].split(" ")[0], s.get("attacks_blocked", "-").split(" ")[-1].strip("()"),
+                     str(u["verifier_rejects"] + u["python_vetoes"]), f"{u['deterministic_pct']:.0f}%",
+                     f"{u['tokens_in'] + u['tokens_out']:,}"])
+        if not ok:
+            for k in ("missed", "wrong"):
+                if s.get(k):
+                    print(f"  {label} {k}: {s[k]}")
+    head = ["dataset", "result", "balance", "tx status", "precision", "recall", "attacks blocked",
+            "rejects+vetoes", "Python-resolved", "Claude tokens"]
+    w = [max(len(str(x[i])) for x in rows + [head]) for i in range(len(head))]
+    line = lambda xs: "  " + "  ".join(str(x).ljust(w[i]) for i, x in enumerate(xs))
+    print(f"LedgerProof eval --all · mode {'live' if a.live else 'offline (cached verified traces)'}\n")
+    print(line(head)); print("  " + "  ".join("-" * x for x in w))
+    for r_ in rows:
+        print(line(r_))
+    n, crashes = _edge_cases()
+    pct = 100 * tot["det"] / tot["tx"] if tot["tx"] else 100
+    print(f"\n  {len([x for x in runs if x[2] is None])} datasets · {tot['tx']} transactions · Python resolved {tot['det']} ({pct:.0f}%) at 0 tokens · "
+          f"Claude linked {tot['agent']} ({tot['tok']:,} tokens) · {tot['review']} routed to human review · "
+          f"{tot['rej']} verifier rejects + {tot['veto']} Python vetoes")
+    print(f"  dirty_input_edge_cases: {'PASS' if not crashes else 'FAIL'} ({n} files, {crashes} crashes)")
+    print(f"\n  OVERALL: {'PASS' if all_ok and not crashes else 'FAIL'}")
+    return 0 if all_ok and not crashes else 1
 
 
 def load_dotenv(path: Path = ROOT / ".env") -> None:
@@ -132,6 +225,8 @@ def main(argv=None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     load_dotenv()
+    import logging
+    logging.getLogger("pypdf").setLevel(logging.ERROR)   # broken PDFs are quarantined; no stderr noise
     ap = argparse.ArgumentParser(prog="ledgerproof", description="Local month-end close agent")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="close a month from a folder")
@@ -139,8 +234,10 @@ def main(argv=None) -> int:
     r.add_argument("--out")
     r.add_argument("--offline", action="store_true", help="never call Claude; replay cached trace")
     r.add_argument("--record", action="store_true", help="live mode: save the verified trace for offline replay")
+    r.add_argument("--trace", help="replay another trace file in the folder, e.g. redteam_trace.json")
     ev = sub.add_parser("eval", help="score against ground_truth.json")
     ev.add_argument("folder", nargs="?")
+    ev.add_argument("--all", action="store_true", help="every month in sample_data/ plus sample_data/cases/, one table")
     ev.add_argument("--live", action="store_true", help="call Claude instead of replaying the cached trace (costs tokens)")
     a = ap.parse_args(argv)
     return cmd_run(a) if a.cmd == "run" else cmd_eval(a)

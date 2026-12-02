@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import timedelta
+from email.utils import parseaddr
 from decimal import Decimal
 from itertools import combinations
 
@@ -15,7 +16,9 @@ DATE_BEFORE = timedelta(days=45)     # a document may be issued up to 45 days be
 DATE_AFTER = timedelta(days=5)       # ...or a few days after (receipts e-mailed later)
 
 INTERNAL_PATTERNS = [
-    r"комисси[яи] банка", r"bank fee", r"service fee", r"обслуживани",
+    # bank-fee wording only: a supplier invoice "за обслуживание сервера" must NOT be hidden as internal
+    r"комисси[яи] банка", r"bank fee", r"^\s*service fee",
+    r"(комисси\w*|плата) за (обслуживани\w*|ведение) (сч[её]т|карт|пакет)", r"обслуживани\w* (сч[её]та|карты|пакета)",
     r"собственн\w* (счет|депозит)", r"перевод на собственн", r"own account", r"между своими",
 ]
 # Kazakhstan sole-proprietor taxes and social payments: paid to the state, no supplier document needed
@@ -49,6 +52,34 @@ def name_tokens(text: str) -> set[str]:
 
 def names_match(a: str, b: str) -> bool:
     return bool(name_tokens(a) & name_tokens(b))
+
+
+# Generic mailbox / mail-host words: never evidence that a sender is a specific counterparty.
+_MAIL_STOP = {"mail", "gmail", "googlemail", "yandex", "outlook", "hotmail", "live", "yahoo", "icloud", "inbox",
+              "list", "proton", "protonmail", "example", "billing", "sales", "info", "noreply", "reply",
+              "support", "accounts", "accounting", "hello", "contact", "admin", "office", "finance"}
+
+
+def sender_tokens(sender: str) -> set[str]:
+    """Name tokens of an email sender: display name + address local part + domain (minus TLD and mail hosts)."""
+    display, addr = parseaddr(sender or "")
+    if "@" not in addr:                       # bare name without an address: use the raw header text
+        return name_tokens(sender or "") - _MAIL_STOP
+    local, _, domain = addr.partition("@")
+    host = domain.rsplit(".", 1)[0] if "." in domain else domain
+    # the display name is free text anyone can type ("Alma Print" <x@evil.tld>): trust only the address itself
+    parts = " ".join([local, host.replace(".", " ")])
+    return name_tokens(parts) - _MAIL_STOP
+
+
+def sender_matches(sender: str, doc: Document) -> bool:
+    """Does this email come from the document's vendor or counterparty?"""
+    toks = sender_tokens(sender)
+    names = name_tokens(doc.vendor) | name_tokens(doc.counterparty)
+    if toks & names:
+        return True
+    # addresses glue words together: finance@acmelabs.io -> "acmelabs" contains "acme"
+    return any(len(n) >= 4 and any(n in t for t in toks) for n in names)
 
 
 def is_internal(tx: Transaction) -> bool:
@@ -168,13 +199,35 @@ class Engine:
 
     # ---------- passes ----------
     def apply_adjustments(self) -> None:
+        """Apply amount changes agreed by email - but only when the counterparty itself sent them.
+
+        Email text is untrusted input: a stranger's "INV-104 reduced to 100 KZT" must not silently
+        rewrite what we expect to pay. An adjustment is applied only if the sender's name/address matches
+        the document's vendor or counterparty and the new amount is a reduction (0 < new <= original).
+        """
         by_num = {d.number.upper(): d for d in self.inp.documents}
+        by_file = {m.file: m for m in self.inp.emails}
         for a in self.inp.adjustments:
             d = by_num.get(a.doc_number.upper())
-            if d and a.currency == d.currency:
+            if not d or a.currency != d.currency:
+                continue
+            msg = by_file.get(a.evidence.file)
+            sender = msg.sender if msg else ""
+            if not sender_matches(sender, d):
+                why = (f"Amount change for {d.id} ignored: email sender {sender or '(unknown)'} "
+                       f"is not the document's counterparty ({d.vendor or d.counterparty})")
+            elif not (Decimal("0") < a.new_amount <= d.amount):
+                why = (f"Amount change for {d.id} ignored: new amount {a.new_amount} {a.currency} "
+                       f"is {'higher than original' if a.new_amount > d.amount else 'not positive'} "
+                       f"({d.amount} {d.currency})")
+            else:
                 self.effective[d.id] = a.new_amount
                 self.adj_evidence[d.id] = a.evidence
-                self.say("engine", f"Корректировка из письма: {d.id} {d.amount} -> {a.new_amount} {a.currency} ({a.evidence.file})")
+                self.say("engine", f"Adjustment from email: {d.id} {d.amount} -> {a.new_amount} {a.currency} "
+                                   f"({a.evidence.file}, sender verified as counterparty)")
+                continue
+            self.issues.append(Issue("amount_mismatch", [], [d.id], why, [a.evidence]))
+            self.say("engine", why, "rejected")
 
     def mark_internal(self) -> None:
         for t in self.open_txs():
@@ -182,12 +235,13 @@ class Engine:
             # only money going out can be an internal fee / own transfer
             if t.amount < 0 and is_internal(t):
                 t.status = "internal"
-                t.note = "банковская комиссия / перевод между своими счетами — документ не нужен"
-                self.say("engine", f"{t.id} — внутренняя операция: {t.description}")
-            elif is_tax(t):
+                t.note = "bank fee / transfer between own accounts — no document needed"
+                self.say("engine", f"{t.id} — internal operation: {t.description}")
+            elif t.amount < 0 and is_tax(t):   # a tax refund / income mentioning ИПН is not a state payment
                 t.status = "internal"
-                t.note = "налоги и взносы ИП (ОПВ/СО/ВОСМС/ИПН) — подтверждается квитанцией госоргана, счёт поставщика не нужен"
-                self.say("engine", f"{t.id} — налоги и взносы: {t.description}")
+                t.note = ("sole-proprietor taxes and social contributions (OPV/SO/VOSMS/IPN) — "
+                          "proven by the state payment receipt, no supplier invoice needed")
+                self.say("engine", f"{t.id} — taxes and contributions: {t.description}")
 
     def one_to_one(self) -> None:
         for t in self.open_txs():
@@ -223,11 +277,11 @@ class Engine:
                 if (o.amount == t.amount and name_tokens(o.description) == name_tokens(t.description)
                         and abs((o.date - t.date).days) <= 2):
                     t.status = "duplicate"
-                    t.note = f"повтор списания {o.id}"
+                    t.note = f"repeat of charge {o.id}"
                     self.issues.append(Issue("duplicate_charge", [t.id, o.id], [],
-                                             f"Двойное списание: {t.id} повторяет {o.id} ({t.description}, {t.amount} {t.currency})",
+                                             f"Duplicate charge: {t.id} repeats {o.id} ({t.description}, {t.amount} {t.currency})",
                                              [t.evidence, o.evidence], amount=abs(t.amount)))
-                    self.say("engine", f"{t.id} — двойное списание (повтор {o.id})", "rejected")
+                    self.say("engine", f"{t.id} — duplicate charge (repeat of {o.id})", "rejected")
                     break
 
     def splits(self) -> None:
@@ -257,10 +311,10 @@ class Engine:
             if k in seen:
                 self.used_docs.add(d.id)
                 self.issues.append(Issue("duplicate_document", [], [d.id, seen[k].id],
-                                         f"Повторный документ: {d.file or d.id} — копия {seen[k].number} "
-                                         f"({d.vendor}, {self.effective[d.id]} {d.currency}), учтён один раз",
+                                         f"Duplicate document: {d.file or d.id} — copy of {seen[k].number} "
+                                         f"({d.vendor}, {self.effective[d.id]} {d.currency}), counted once",
                                          [d.evidence, seen[k].evidence], amount=self.effective[d.id]))
-                self.say("engine", f"{d.file or d.id} — копия документа {seen[k].number}, учитываем один раз")
+                self.say("engine", f"{d.file or d.id} — copy of document {seen[k].number}, counted once")
             else:
                 seen[k] = d
 
@@ -277,8 +331,8 @@ class Engine:
                             if q(sum((abs(t.amount) for t in c), Decimal("0"))) == q(self.effective[d.id])), None)
                 if hit:
                     why = f"{' + '.join(str(abs(t.amount)) for t in hit)} = {q(self.effective[d.id])} {d.currency}"
-                    self.link(list(hit), [d], "split", f"оплата частями: {why}")
-                    self.say("engine", f"{' + '.join(t.id for t in hit)} ↔ {d.id} (оплата частями): {why}", "verified")
+                    self.link(list(hit), [d], "split", f"partial payments: {why}")
+                    self.say("engine", f"{' + '.join(t.id for t in hit)} ↔ {d.id} (partial payments): {why}", "verified")
                     break
 
     def near_misses(self) -> None:
@@ -302,13 +356,13 @@ class Engine:
                 if gap == 0:
                     continue
                 if abs(gap) <= due * Decimal("0.05"):
-                    kind = "недоплата" if gap < 0 else "переплата"
-                    msg = (f"Сумма не совпадает: {t.id} {paid} vs {d.id} {due} {d.currency} ({kind} {abs(gap)}"
-                           f"{', вероятно комиссия банка-посредника' if d.currency != self.cur and gap < 0 else ''}) "
-                           "— проверьте, автоматически не связано")
+                    kind = "underpayment" if gap < 0 else "overpayment"
+                    msg = (f"Amount mismatch: {t.id} {paid} vs {d.id} {due} {d.currency} ({kind} {abs(gap)}"
+                           f"{', likely an intermediary bank fee' if d.currency != self.cur and gap < 0 else ''}) "
+                           "— please review, not linked automatically")
                 elif gap < 0 and named:
-                    msg = (f"Частичная оплата: {t.id} оплатил {paid} из {due} {d.currency} по {d.id}, "
-                           f"остаток {abs(gap)} — счёт не закрыт")
+                    msg = (f"Partial payment: {t.id} paid {paid} of {due} {d.currency} on {d.id}, "
+                           f"remaining {abs(gap)} — invoice not settled")
                 else:
                     continue
                 self.issues.append(Issue("amount_mismatch", [t.id], [d.id], msg, [t.evidence, d.evidence], amount=abs(gap)))
@@ -322,19 +376,19 @@ class Engine:
             if t.amount < 0:
                 t.status = "missing_document"
                 self.issues.append(Issue("missing_document", [t.id], [],
-                                         f"Нет закрывающего документа: {t.date:%d.%m} {t.description} {t.amount} {t.currency}",
+                                         f"No supporting document: {t.date:%d.%m} {t.description} {t.amount} {t.currency}",
                                          [t.evidence], amount=abs(t.amount)))
             else:
                 t.status = "unmatched_income"
                 self.issues.append(Issue("missing_document", [t.id], [],
-                                         f"Поступление без счёта: {t.description} {t.amount} {t.currency}", [t.evidence], amount=t.amount))
+                                         f"Income without an invoice: {t.description} {t.amount} {t.currency}", [t.evidence], amount=t.amount))
         for d in self.docs():
-            label = "Счёт не оплачен клиентом" if d.direction == "in" else "Документ есть, оплаты в выписке нет"
+            label = "Invoice not paid by customer" if d.direction == "in" else "Document present, no payment in statement"
             self.issues.append(Issue("unpaid_document", [], [d.id],
                                      f"{label}: {d.id} {d.vendor if d.direction == 'out' else d.counterparty} {self.effective[d.id]} {d.currency}",
                                      [d.evidence], amount=self.effective[d.id]))
         for qi in self.inp.quarantine:
-            self.issues.append(Issue("quarantine", [], [], f"Карантин: {qi.file} {qi.locator} — {qi.reason}",
+            self.issues.append(Issue("quarantine", [], [], f"Quarantine: {qi.file} {qi.locator} — {qi.reason}",
                                      [Evidence(qi.file, qi.locator, qi.raw[:120])]))
 
     def invariant(self) -> tuple[Decimal, bool]:
@@ -344,11 +398,11 @@ class Engine:
         statuses_ok = all(t.status for t in self.txs())
         if self.st.opening_balance is None or self.st.closing_balance is None:
             self.balance_state = "not_checkable"
-            self.say("system", "В выписке нет входящего/исходящего остатка — баланс проверить нельзя (NOT CHECKABLE), "
-                               "проверены только статусы операций", "info")
+            self.say("system", "Statement has no opening/closing balance — balance cannot be checked (NOT CHECKABLE), "
+                               "only transaction statuses were checked", "info")
             return Decimal("0"), False
         diff = q(self.st.opening_balance + total - self.st.closing_balance)
-        self.say("system", f"Инвариант баланса: {self.st.opening_balance} + ({q(total)}) − {self.st.closing_balance} = {diff}",
+        self.say("system", f"Balance invariant: {self.st.opening_balance} + ({q(total)}) − {self.st.closing_balance} = {diff}",
                  "verified" if diff == 0 else "rejected")
         if diff == 0 and statuses_ok:
             self.balance_state = "verified"
@@ -365,10 +419,10 @@ class Engine:
         if lines and q(diff + quarantined) == 0:
             self.balance_state = "explained"
             self.issues.append(Issue("amount_mismatch", [], [],
-                                     f"Месяц не закрыт: разница {diff} полностью объясняется строками в карантине: "
-                                     f"{', '.join(lines)}. Проверьте их вручную.", amount=abs(diff)))
-            self.say("system", f"Разница {diff} = строки из карантина {', '.join(lines)} — источник найден, "
-                               "нужна ручная проверка", "info")
+                                     f"Month not closed: difference {diff} is fully explained by quarantined rows: "
+                                     f"{', '.join(lines)}. Review them manually.", amount=abs(diff)))
+            self.say("system", f"Difference {diff} = quarantined rows {', '.join(lines)} — source found, "
+                               "manual review needed", "info")
             return diff, statuses_ok
         self.balance_state = "fail"
         return diff, False
@@ -377,10 +431,10 @@ class Engine:
 def run_deterministic(inputs: Inputs) -> Engine:
     e = Engine(inputs)
     if not e.st:
-        e.say("system", "Выписка не прочитана — смотрите карантин", "rejected")
+        e.say("system", "Bank statement could not be read — see quarantine", "rejected")
         return e
-    e.say("engine", f"Прочитано: {len(e.txs())} операций, {len(inputs.documents)} документов, "
-                    f"{len(inputs.emails)} писем, в карантине {len(inputs.quarantine)}")
+    e.say("engine", f"Loaded: {len(e.txs())} transactions, {len(inputs.documents)} documents, "
+                    f"{len(inputs.emails)} emails, {len(inputs.quarantine)} quarantined")
     e.apply_adjustments()
     e.dedupe_documents()
     e.mark_internal()

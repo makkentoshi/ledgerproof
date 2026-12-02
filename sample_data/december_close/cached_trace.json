@@ -11,14 +11,15 @@
       "doc_ids": [
        "INV-301"
       ],
-      "reasoning": "The SWIFT transfer comes from Nordlicht Software GmbH, the counterparty on INV-301, and explicitly references INV-301. The 1185 USD received against the 1200 USD invoice is explained by the deducted correspondent bank fee.",
+      "reasoning": "The payer is Nordlicht Software GmbH and the payment references INV-301. The amount received is 1185 USD against a 1200 USD invoice, with the difference explained by the correspondent bank fee that was deducted.",
       "evidence_quotes": [
-       "NORDLICHT SOFTWARE GMBH — SWIFT transfer, payment for INV-301, correspondent bank fee deducted"
+       "NORDLICHT SOFTWARE GMBH — SWIFT transfer, payment for INV-301, correspondent bank fee deducted",
+       "\"counterparty\": \"Nordlicht Software GmbH\""
       ]
      },
      "verdict": {
       "verdict": "reject",
-      "reason": "The Python amount check failed: the bank shows 1185.00 USD against an invoice total of 1200.00 USD. The rules require a passed check. The rest of the evidence is consistent: Nordlicht Software GmbH matches the invoice's bill_to, the quote appears verbatim in statement row 12, and 02.12.2026 is a plausible date after the 2026-11-24 invoice. The narrative mentions a deducted correspondent fee, which may explain the 15.00 USD gap. However, no source proves that fee amount or confirms that the invoice counts as fully settled, so the link cannot be accepted as-is."
+      "reason": "The Python amount check failed: the bank shows 1185.00 USD against an invoice total of 1200.00 USD. The bank memo does mention a deducted correspondent fee, but no source documents a 15 USD fee or an agreed short payment. The counterparty and dates do match (Nordlicht Software GmbH, invoice 24.11, payment 02.12). However, the quote '\"counterparty\": \"Nordlicht Software GmbH\"' does not appear verbatim in the sources; the invoice says 'bill_to=Nordlicht Software GmbH'."
      }
     },
     {
@@ -29,7 +30,7 @@
       "doc_ids": [
        "INV-302"
       ],
-      "reasoning": "Zhetysu Logistics paid a 50% prepayment of 700 000 KZT on INV-302. The payment description and the client's email both confirm this, and the remaining half is expected in January.",
+      "reasoning": "This is a 50% prepayment from Zhetysu Logistics referencing INV-302. The customer's email confirms a 700 000 KZT prepayment, with the remaining half due in January.",
       "evidence_quotes": [
        "ТОО \"Zhetysu Logistics\" — Предоплата 50% по счету INV-302 (КНП 710)",
        "Отправили предоплату 50% по счету INV-302, это 700 000 KZT."
@@ -37,7 +38,7 @@
      },
      "verdict": {
       "verdict": "reject",
-      "reason": "The Python amount check failed: TX006 pays 700,000 KZT against an INV-302 total of 1,400,000 KZT. The counterparty (Zhetysu Logistics), the dates (invoice 02.12, payment 08.12) and the email explaining a 50% prepayment all fit, but the rules require a passed amount check. The first quote is also not verbatim: it joins the payer and purpose fields with '—', while the bank row separates them with '|'. This should be re-proposed as a partial-payment link with a matching amount check."
+      "reason": "The counterparty matches: TOO Zhetysu Logistics is the bill_to on INV-302 and the payer on TX006. The dates are plausible (invoice 02.12.2026, payment 08.12.2026), and the quotes appear in the sources. However, the required Python amount check FAILED: the invoice total is 1,400,000 KZT and TX006 pays 700,000 KZT. The bank memo and the email do describe a 50% prepayment, with the balance due later. But a passing amount check is mandatory for acceptance, so this full-payment link cannot be accepted as proposed. A partial-payment link would need to be handled separately."
      }
     },
     {
@@ -48,7 +49,7 @@
       "doc_ids": [
        "INV-304"
       ],
-      "reasoning": "Pixel Harbor states in its email that it paid INV-304 (500 USD) via Wise, so the sender would appear as WISE EUROPE SA. The incoming transfer from WISE EUROPE SA is for 500 USD.",
+      "reasoning": "Pixel Harbor's billing email says it paid INV-304 (500 USD) through Wise, with the sender showing as WISE EUROPE SA. The incoming transfer is 500 USD from WISE EUROPE SA, dated after the invoice.",
       "evidence_quotes": [
        "We paid invoice INV-304 (500 USD) through Wise from our payroll entity, so the sender will show as WISE EUROPE SA.",
        "WISE EUROPE SA — Incoming transfer, reference 8841-2209"
@@ -56,32 +57,15 @@
      },
      "verdict": {
       "verdict": "accept",
-      "reason": "The email from Pixel Harbor Billing (billing@pixelharbor.studio, matching bill_to Pixel Harbor Studio LLC) states verbatim that INV-304 (500 USD) was paid via Wise, so the sender shows as WISE EUROPE SA. This explains the counterparty difference. The bank row shows WISE EUROPE SA with an incoming transfer of 500 USD on 25.12.2026, 15 days after the 2026-12-10 invoice date, which is plausible. The second quote joins two adjacent statement cells with a dash but its content matches the row. The amount check passed."
-     }
-    }
-   ],
-   [
-    {
-     "proposal": {
-      "tx_ids": [
-       "TX006"
-      ],
-      "doc_ids": [
-       "INV-302"
-      ],
-      "reasoning": "This is a partial payment (a 50% prepayment) against INV-302 from TOO Zhetysu Logistics. The payer's finance department confirmed by email that they sent 700 000 KZT as half of the invoice, with the remainder due in January. It should be checked as a partial-payment link, not as full settlement.",
-      "evidence_quotes": [
-       "Предоплата 50% по счету INV-302 (КНП 710)",
-       "Отправили предоплату 50% по счету INV-302, это 700 000 KZT.",
-       "Вторую половину оплатим после подписания акта, ориентировочно в январе."
-      ]
-     },
-     "verdict": {
-      "verdict": "reject",
-      "reason": "The Python amount check failed: the invoice is 1,400,000 KZT and TX006 paid 700,000 KZT, and the rule requires a passing check. The counterparty (Zhetysu Logistics) and dates (invoice 02.12, payment 08.12) are consistent, and the email explains a 50% prepayment. Even so, the link as proposed claims full payment, which is not proven. The first quote is also not verbatim: the statement reads 'Предоплата 50% по счету INV-302' with КНП 710 in a separate column, not '(КНП 710)'. This should be resubmitted as a partial payment link if the process supports that."
+      "reason": "Both quotes appear verbatim in the sources. The bank row shows an incoming 500 USD from WISE EUROPE SA on 25.12.2026, 15 days after INV-304 (500.00 USD, billed to Pixel Harbor Studio LLC, dated 2026-12-10). The billed client's own email says it paid INV-304 through Wise, which explains the different sender name. The amount check passed."
      }
     }
    ]
-  ]
+  ],
+  "usage": {
+   "llm_calls": 5,
+   "tokens_in": 8197,
+   "tokens_out": 1715
+  }
  }
 }

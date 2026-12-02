@@ -130,3 +130,6 @@ class CloseResult:
     mode: Literal["live", "offline"]
     agent_log: list[dict] = field(default_factory=list)   # tool-call style trace for the UI/demo
     balance_state: str = "verified"   # verified | explained (gap = quarantined rows) | not_checkable | fail
+    # token economics + oversight counters: total_txs, deterministic_txs, agent_txs, deterministic_pct,
+    # llm_calls, tokens_in, tokens_out, verifier_accepts, verifier_rejects, python_vetoes
+    usage: dict = field(default_factory=dict)

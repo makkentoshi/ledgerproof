@@ -20,8 +20,10 @@ def _read_text(path: Path) -> str:
     if path.suffix.lower() == ".pdf":
         from pypdf import PdfReader
 
+        if path.stat().st_size > 15 * 1024 * 1024:   # invoices are small; refuse page/stream bombs early
+            raise ValueError("PDF larger than 15 MB")
         reader = PdfReader(str(path))
-        return "\n".join((p.extract_text() or "") for p in reader.pages)
+        return "\n".join((p.extract_text() or "") for p in list(reader.pages)[:20])
     data = path.read_bytes()
     try:
         return data.decode("utf-8-sig")
@@ -87,12 +89,21 @@ def _infer_business(pending: list[dict]) -> str:
     """The business is the one name present on (almost) every document, as vendor or as 'Bill to'."""
     from collections import Counter
     c: Counter[str] = Counter()
+    as_bill: Counter[str] = Counter()
     shown: dict[str, str] = {}
     for d in pending:
-        for n in {d["vendor"].strip(), d["bill"].strip()}:
+        vendor, bill = d["vendor"].strip(), d["bill"].strip()
+        for n in dict.fromkeys((vendor, bill)):   # ordered and de-duplicated: no hash-seed dependence
             if n:
                 c[n.casefold()] += 1
                 shown.setdefault(n.casefold(), n)
-    if not c or c.most_common(1)[0][1] < 2:
+        if bill:
+            as_bill[bill.casefold()] += 1
+    if not c:
         return DEFAULT_BUSINESS
-    return shown[c.most_common(1)[0][0]]
+    # tie (e.g. every document is "Alma Print -> Studio Nomad"): purchases are billed TO the business,
+    # so prefer the name seen more often as "Bill to"; then alphabetical, never set/hash order
+    best = sorted(c, key=lambda n: (-c[n], -as_bill[n], n))[0]
+    if c[best] < 2:
+        return DEFAULT_BUSINESS
+    return shown[best]

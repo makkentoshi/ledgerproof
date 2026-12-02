@@ -11,7 +11,7 @@
       "doc_ids": [
        "INV-202"
       ],
-      "reasoning": "Arman Karimov states he paid INV-202 (180 000 KZT) from his wife's card, so the sender appears as KARIMOVA A. The incoming P2P payment from KARIMOVA AIGERIM matches that, and its date follows the invoice date.",
+      "reasoning": "The client Arman Karimov emailed that he paid INV-202 from his wife's card, so the sender shows as KARIMOVA A. The amount (180 000 KZT) and timing also fit the incoming P2P transfer.",
       "evidence_quotes": [
        "KARIMOVA AIGERIM P2P",
        "Оплатил счет за логотип INV-202 с карты жены, поэтому отправитель будет KARIMOVA A.",
@@ -20,7 +20,7 @@
      },
      "verdict": {
       "verdict": "accept",
-      "reason": "All three quotes appear verbatim in the sources. The payer differs (KARIMOVA AIGERIM P2P vs bill_to Arman Karimov), but the email from Arman Karimov explicitly says he paid INV-202 from his wife's card, with sender KARIMOVA A. The payment date (21.11.2026) is six days after the invoice date (2026-11-15), which is plausible. The amount check passed at 180000.00 KZT."
+      "reason": "The quotes match the sources. The sender (KARIMOVA AIGERIM P2P) differs from the billed client, Arman Karimov. However, his email explicitly says he paid INV-202 from his wife's card, with sender KARIMOVA A., amount 180 000 KZT. The 21.11.2026 payment comes 6 days after the invoice dated 15.11.2026, which is plausible. The amount check passed."
      }
     },
     {
@@ -31,19 +31,24 @@
       "doc_ids": [
        "INV-204"
       ],
-      "reasoning": "Acme Labs says it paid INV-204 (500 USD) through Upwork, with the payout arriving via Payoneer. The PAYONEER*UPWORK credit has an original amount of 500.00 USD and arrives after the invoice date.",
+      "reasoning": "Acme Labs emailed that it paid INV-204 (500 USD) through Upwork, with the payout arriving via Payoneer. This matches the PAYONEER*UPWORK credit with an original amount of 500.00 USD, received after the invoice date.",
       "evidence_quotes": [
        "PAYONEER*UPWORK 8812",
-       "We have paid invoice INV-204 (500 USD) through Upwork.",
-       "The payout will arrive via Payoneer."
+       "500.00 USD",
+       "We have paid invoice INV-204 (500 USD) through Upwork.\nThe payout will arrive via Payoneer."
       ]
      },
      "verdict": {
       "verdict": "accept",
-      "reason": "All three quotes appear verbatim in the sources. The bank line (29.11.2026, PAYONEER*UPWORK 8812, 500.00 USD) names an intermediary, not the payer. The email from Acme Labs Finance, the invoice's bill_to party, explicitly says INV-204 (500 USD) was paid through Upwork with payout via Payoneer, which explains the counterparty. The payment date of 29.11 is 9 days after the invoice date of 2026-11-20, which is plausible. The amount check passed."
+      "reason": "Bank line 19 (29.11.2026, PAYONEER*UPWORK 8812, 500.00 USD) matches INV-204 (Studio Nomad to Acme Labs, 2026-11-20, 500.00 USD); a 9-day gap is plausible. The bank name differs from the payer, but an email from Acme Labs Finance explicitly says INV-204 was paid via Upwork with a Payoneer payout. All quotes appear in the sources, and the amount check passed."
      }
     }
    ]
-  ]
+  ],
+  "usage": {
+   "llm_calls": 4,
+   "tokens_in": 6327,
+   "tokens_out": 1322
+  }
  }
 }

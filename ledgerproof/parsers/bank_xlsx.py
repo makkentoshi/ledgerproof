@@ -15,7 +15,9 @@ def parse_xlsx(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
         if path.stat().st_size == 0:
             return None, [QuarantineItem(name, "file", "empty file")]
         from openpyxl import load_workbook
-        wb = load_workbook(str(path), data_only=True)
+        if path.stat().st_size > 20 * 1024 * 1024:
+            return None, [QuarantineItem(name, "file", "xlsx larger than 20 MB — not a bank statement export")]
+        wb = load_workbook(str(path), data_only=True, read_only=True)
     except Exception as exc:  # noqa: BLE001 - corrupt zip, password-protected, renamed .xls ...
         return None, [QuarantineItem(name, "file", f"unreadable xlsx: {type(exc).__name__}: {exc}"[:200])]
 
@@ -25,8 +27,11 @@ def parse_xlsx(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
     failures: list[QuarantineItem] = []
     for ws in sheets:
         try:
-            rows = [(f"sheet {ws.title}, row {n}", list(vals), None)
-                    for n, vals in enumerate(ws.iter_rows(values_only=True), start=1)]
+            rows = []
+            for n, vals in enumerate(ws.iter_rows(values_only=True), start=1):
+                if n > 50_000:   # far beyond any monthly statement; guards against declared-dimension bombs
+                    break
+                rows.append((f"sheet {ws.title}, row {n}", list(vals), None))
             st, sq = parse_table(name, rows, lenient_footer=True)
         except Exception as exc:  # noqa: BLE001
             failures.append(QuarantineItem(name, f"sheet {ws.title}", f"sheet unreadable: {type(exc).__name__}: {exc}"[:200]))

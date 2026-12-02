@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="128" viewBox="0 0 320 64" fill="none">
+  <title>LedgerProof</title>
+  <!-- Mark: an equals sign whose top bar turns into a tick — "it balances, and it's proven". -->
+  <path d="M9 26 H37 L43.5 32.5 L56 15" stroke="#D6F35B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M9 42 H55" stroke="#D6F35B" stroke-width="7" stroke-linecap="round"/>
+  <text x="74" y="45" font-family="Manrope, Inter, sans-serif" font-weight="700" font-size="38" letter-spacing="-1.7" fill="#EEF1E8">LedgerProof</text>
+</svg>

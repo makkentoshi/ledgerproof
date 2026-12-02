@@ -31,7 +31,7 @@ def _ev(e) -> str:
 
 def _require() -> CloseResult:
     if "result" not in _last:
-        raise ValueError("Сначала вызовите close_month(folder).")
+        raise ValueError("Call close_month(folder) first.")
     return _last["result"]
 
 
@@ -43,7 +43,7 @@ def close_month(folder: str = "", offline: bool = False) -> dict:
     Set offline=True to never call Claude (replays the cached verified trace if one exists)."""
     src = Path(folder).expanduser() if folder else DEFAULT_SAMPLE
     if not src.is_dir():
-        return {"error": f"Папка не найдена: {src}"}
+        return {"error": f"Folder not found: {src}"}
     load_dotenv()
     with contextlib.redirect_stdout(sys.stderr):   # stdout is the MCP channel
         result = _run(src, offline)
@@ -77,7 +77,7 @@ def explain_transaction(tx_id: str) -> dict:
     r = _require()
     tx = next((t for t in r.inputs.statement.transactions if t.id.upper() == tx_id.upper()), None)
     if tx is None:
-        return {"error": f"Операция {tx_id} не найдена"}
+        return {"error": f"Transaction {tx_id} not found"}
     ms = [m for m in r.matches if tx.id in m.tx_ids]
     issues = [i for i in r.issues if tx.id in i.tx_ids]
     return {

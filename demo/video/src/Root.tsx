@@ -1,47 +1,37 @@
 import React from "react";
-import { Composition } from "remotion";
-import { linearTiming, TransitionSeries } from "@remotion/transitions";
-import { focusPull } from "@/components/remocn/focus-pull";
-import { Hook } from "./scenes/Hook";
-import { Mess } from "./scenes/Mess";
-import { Agent, Built, End, Engine, Invariant, OUT_BEAT_LEN, Outputs, Proof } from "./scenes/Stubs";
+import { Composition, Series } from "remotion";
+import * as S from "./scenes2";
 
 export const FPS = 30;
-const T = 30; // transition length (frames @30fps)
 
-// Scene lengths in frames @30fps. Sum − 8×T = total. Edit here to re-time the cut.
+// Scene lengths in frames @30fps — edit here to re-time the cut.
 export const SCENES: { id: string; len: number; C: React.FC }[] = [
-  { id: "hook", len: 375, C: Hook },
-  { id: "mess", len: 510, C: Mess },
-  { id: "engine", len: 510, C: Engine },
-  { id: "agent", len: 480, C: Agent },
-  { id: "invariant", len: 240, C: Invariant },
-  { id: "outputs", len: OUT_BEAT_LEN * 4, C: Outputs },
-  { id: "proof", len: 405, C: Proof },
-  { id: "built", len: 225, C: Built },
-  { id: "end", len: 200, C: End },
+  { id: "open", len: 210, C: S.Open },
+  { id: "looks", len: 165, C: S.Looks },
+  { id: "meet", len: 150, C: S.Meet },
+  { id: "folder", len: 255, C: S.Folder },
+  { id: "command", len: 180, C: S.Command },
+  { id: "engine", len: 300, C: S.Engine },
+  { id: "agent", len: 450, C: S.Agent },
+  { id: "notstub", len: 195, C: S.NotStub },
+  { id: "balance", len: 210, C: S.Balance },
+  { id: "formula", len: 195, C: S.Formula },
+  { id: "beforeafter", len: 195, C: S.BeforeAfterScene },
+  { id: "outputs", len: 210, C: S.Outputs },
+  { id: "proof", len: 300, C: S.Proof },
+  { id: "built", len: 240, C: S.Built },
+  { id: "end", len: 210, C: S.End },
 ];
-export const TOTAL = SCENES.reduce((a, s) => a + s.len, 0) - (SCENES.length - 1) * T;
+export const TOTAL = SCENES.reduce((a, s) => a + s.len, 0);
 
 const Demo: React.FC = () => (
-  <TransitionSeries>
-    {SCENES.flatMap((s, i) => {
-      const seq = (
-        <TransitionSeries.Sequence key={s.id} durationInFrames={s.len}>
-          <s.C />
-        </TransitionSeries.Sequence>
-      );
-      if (i === 0) return [seq];
-      return [
-        <TransitionSeries.Transition
-          key={`t-${s.id}`}
-          timing={linearTiming({ durationInFrames: T })}
-          presentation={focusPull({ blur: 12 })}
-        />,
-        seq,
-      ];
-    })}
-  </TransitionSeries>
+  <Series>
+    {SCENES.map((s) => (
+      <Series.Sequence key={s.id} durationInFrames={s.len} premountFor={30}>
+        <s.C />
+      </Series.Sequence>
+    ))}
+  </Series>
 );
 
 export const RemotionRoot: React.FC = () => (

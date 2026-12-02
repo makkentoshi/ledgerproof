@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 import io
 import shutil
 import sys
@@ -20,40 +21,186 @@ if str(ROOT) not in sys.path:
 from ledgerproof.agent import has_credentials  # noqa: E402
 from ledgerproof.cli import close_month, load_dotenv  # noqa: E402
 from ledgerproof.exporters import export_all  # noqa: E402
-from ledgerproof.ui_i18n import LANGS, tr  # noqa: E402
+from ledgerproof.ui_i18n import DEFAULT_LANG, LANGS, tr  # noqa: E402
 
 SAMPLE_DIR = ROOT / "sample_data" / "november_close"
 OUT_DIR = ROOT / "out"
-ACCENT = "#0F766E"
+ASSETS = ROOT / "assets"
 
-st.set_page_config(page_title="LedgerProof", page_icon="🧾", layout="wide")
+# Brand tokens (Figma "LedgerProof — Brand & UI"): sky gradient, white cards, ink pills, lime highlight.
+C = {"ink": "#0B0F14", "blue": "#1F7AE0", "lime": "#D6F36A", "ok": "#15803D", "bad": "#DC2626", "warn": "#B45309"}
+MARK_SVG = (
+    '<svg width="30" height="30" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">'
+    '<rect width="64" height="64" rx="15" fill="#FFFFFF"/>'
+    '<path d="M15 18H49" stroke="#0B0F14" stroke-width="4.5" stroke-linecap="round"/>'
+    '<path d="M15 28H49" stroke="#0B0F14" stroke-width="4.5" stroke-linecap="round" opacity="0.35"/>'
+    '<path d="M17 41L25.5 48.5L47.5 33.5" stroke="#1F7AE0" stroke-width="5.5" stroke-linecap="round" '
+    'stroke-linejoin="round"/></svg>'
+)
+
+_icon = ASSETS / "logo-mark.png"
+st.set_page_config(page_title="LedgerProof — Close the month. Prove every line.",
+                   page_icon=str(_icon) if _icon.exists() else "🧾", layout="wide")
 load_dotenv()
 
-CSS = f"""
+CSS = """
 <style>
-.block-container {{ padding-top: 2rem; max-width: 1100px; }}
-.lp-card {{ border-radius: 14px; padding: 1.2rem 1.5rem; margin: 0.5rem 0 1.2rem; border: 1px solid; }}
-.lp-card h3 {{ margin: 0 0 .7rem; font-size: 1.35rem; }}
-.lp-ok {{ background:#ECFDF5; border-color:#A7F3D0; color:#065F46; }}
-.lp-warn {{ background:#FFFBEB; border-color:#FDE68A; color:#92400E; }}
-.lp-bad {{ background:#FEF2F2; border-color:#FECACA; color:#991B1B; }}
-.lp-neutral {{ background:#F4F6F8; border-color:#D9DEE3; color:#1F2933; }}
-.lp-nums {{ display:flex; gap:2.2rem; flex-wrap:wrap; }}
-.lp-nums div span {{ display:block; font-size:.8rem; opacity:.75; }}
-.lp-nums div b {{ font-size:1.15rem; }}
-.lp-pill {{ display:inline-block; padding:.2rem .8rem; border-radius:999px; font-weight:600; font-size:.85rem; }}
-.lp-live {{ background:{ACCENT}; color:#fff; }}
-.lp-off {{ background:#E5E7EB; color:#374151; }}
-.lp-entry {{ border-left:4px solid; padding:.5rem .9rem; margin:.45rem 0; border-radius:0 8px 8px 0; background:#F9FAFB; }}
-.lp-entry.acc {{ border-color:#10B981; }} .lp-entry.rej {{ border-color:#EF4444; }} .lp-entry.inf {{ border-color:#9CA3AF; }}
-.lp-entry small {{ color:#6B7280; display:block; }}
-div[data-testid="stMetric"] {{ background:#F4F6F8; border-radius:12px; padding:.8rem 1rem; }}
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+:root {
+  --ink:#0B0F14; --ink2:#1F2937; --mut:#6B7280; --line:rgba(15,23,42,.08); --card:#FFFFFF; --soft:#F3F6FA;
+  --blue:#1F7AE0; --lime:#D6F36A; --lime-ink:#3D5200;
+  --ok:#15803D; --ok-bg:#DCFCE7; --bad:#DC2626; --bad-bg:#FEE2E2; --warn:#B45309; --warn-bg:#FEF3C7;
+  --sans:'Inter', system-ui, sans-serif; --serif:'Instrument Serif', Georgia, serif; --mono:'JetBrains Mono', ui-monospace, monospace;
+  --shadow: 0 1px 2px rgba(15,23,42,.04), 0 12px 32px -12px rgba(15,23,42,.18);
+}
+html, body, .stApp, .stMarkdown, p, label, li, button, input, textarea { font-family: var(--sans); }
+.stApp { background:#fff; }
+[data-testid="stMain"] { background-attachment: local !important; background:
+  radial-gradient(900px 420px at 72% 8%, rgba(255,255,255,.35), transparent 70%),
+  linear-gradient(180deg, #3E9BF0 0px, #7FC0F7 380px, #CFE7FC 680px, #F4F9FE 980px, #FFFFFF 1300px); }
+header[data-testid="stHeader"] { background: transparent; height: 0; }
+div[data-testid="stToolbar"], div[data-testid="stDecoration"] { display:none; }
+.block-container { padding-top: 1.1rem; padding-bottom: 4rem; max-width: 1160px; }
+code { font-family: var(--mono) !important; background: var(--soft) !important; color: var(--ink) !important; font-size:.8em !important; border-radius:5px; }
+
+/* nav pill */
+.lp-nav { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.55rem .6rem .55rem 1rem;
+  background: linear-gradient(180deg,#1A1F27,#0B0F14); border-radius: 999px; box-shadow: 0 10px 30px -10px rgba(11,15,20,.55); }
+.lp-brand { display:flex; align-items:center; gap:.6rem; color:#fff; font-weight:600; font-size:1.02rem; letter-spacing:-.01em; }
+.lp-brand i { font-family: var(--serif); font-weight:400; font-size:1.25rem; color: #9CCBFF; }
+.lp-mode { display:inline-flex; align-items:center; gap:.45rem; padding:.42rem .9rem; border-radius:999px; font-size:.78rem; font-weight:500;
+  background: rgba(255,255,255,.08); color:#D1D5DB; border:1px solid rgba(255,255,255,.12); white-space:nowrap; }
+.lp-mode .dot { width:7px; height:7px; border-radius:50%; background:#9CA3AF; }
+.lp-mode.live { background: var(--lime); color: var(--ink); border-color: var(--lime); }
+.lp-mode.live .dot { background: #3D7A00; animation: lp-pulse 1.8s infinite; }
+@keyframes lp-pulse { 0% { box-shadow:0 0 0 0 rgba(61,122,0,.5);} 70% { box-shadow:0 0 0 7px rgba(61,122,0,0);} 100% { box-shadow:0 0 0 0 rgba(61,122,0,0);} }
+
+/* settings row under nav */
+div[data-testid="stRadio"] label p, div[data-testid="stCheckbox"] label p { color: #fff !important; font-size:.82rem !important; }
+div[data-testid="stRadio"] > label { display:none; }
+
+/* hero */
+.lp-hero { text-align:center; padding: 3.2rem 0 1.6rem; color:#fff; }
+.lp-eyebrow { display:inline-block; font-size:.78rem; font-weight:500; padding:.35rem .85rem; border-radius:999px;
+  background: rgba(255,255,255,.22); border:1px solid rgba(255,255,255,.35); color:#fff; backdrop-filter: blur(6px); }
+.lp-hero h1 { font-family: var(--sans) !important; font-weight:600 !important; font-size: 4.1rem !important; line-height:1.02 !important;
+  letter-spacing:-.045em !important; color:#fff !important; margin:.9rem 0 .7rem !important; padding:0 !important; }
+.lp-hero h1 i, .lp-res h1 i { font-family: var(--serif); font-weight:400; letter-spacing:-.01em; }
+.lp-hero p { max-width: 640px; margin: 0 auto; font-size: 1.05rem; line-height:1.55; color: rgba(255,255,255,.88); }
+
+/* cards */
+.lp-card { background: var(--card); border-radius: 22px; padding: 1.25rem 1.35rem; box-shadow: var(--shadow); border:1px solid rgba(255,255,255,.7); height:100%; }
+div[class*="st-key-card"] { background: var(--card) !important; border: 1px solid var(--line) !important; border-radius: 22px !important; box-shadow: var(--shadow); }
+.lp-t { font-size:1.02rem; font-weight:600; color: var(--ink); letter-spacing:-.01em; }
+.lp-s { font-size:.86rem; color: var(--mut); line-height:1.5; margin-top:.2rem; }
+.lp-how { display:grid; grid-template-columns: repeat(3, 1fr); gap:14px; margin-top: 14px; }
+.lp-how .ic { width:38px; height:38px; border-radius:11px; display:grid; place-items:center; font-weight:700; margin-bottom:.9rem; font-size:1rem; }
+.lp-how .n { font-size: 2.4rem; font-weight:600; letter-spacing:-.04em; color: var(--ink); line-height:1; margin-bottom:.6rem; }
+
+/* results header */
+.lp-res { color:#fff; padding: 2.2rem 0 1.3rem; }
+.lp-res h1 { font-family: var(--sans) !important; font-weight:600 !important; font-size: 3rem !important; letter-spacing:-.04em !important;
+  color:#fff !important; margin:.7rem 0 .3rem !important; padding:0 !important; line-height:1.05 !important; }
+.lp-res p { color: rgba(255,255,255,.88); margin:0; font-size:.98rem; }
+
+/* bento */
+.lp-bento { display:grid; grid-template-columns: 1.35fr 1fr 1fr; gap:14px; }
+.lp-big { font-size: 3.6rem; font-weight:600; letter-spacing:-.05em; line-height:1; color: var(--ink); margin: .9rem 0 .4rem; font-variant-numeric: tabular-nums; }
+.lp-big small { font-size: 1.05rem; font-weight:500; letter-spacing:0; color: var(--mut); margin-left:.35rem; }
+.lp-row { display:flex; justify-content:space-between; align-items:center; }
+.lp-chip { display:inline-flex; align-items:center; gap:.35rem; font-size:.72rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase;
+  padding:.28rem .6rem; border-radius:999px; background: var(--soft); color: var(--ink2); white-space:nowrap; }
+.lp-chip.ok { background: var(--ok-bg); color: var(--ok); } .lp-chip.bad { background: var(--bad-bg); color: var(--bad); }
+.lp-chip.warn { background: var(--warn-bg); color: var(--warn); } .lp-chip.lime { background: var(--lime); color: var(--ink); }
+.lp-eq { display:grid; grid-template-columns: repeat(3,1fr); gap:.5rem; margin-top:.9rem; padding-top:.8rem; border-top:1px dashed var(--line); }
+.lp-eq span { display:block; font-size:.72rem; color: var(--mut); }
+.lp-eq b { font-weight:600; font-size:.92rem; color: var(--ink); font-variant-numeric: tabular-nums; white-space:nowrap; }
+.lp-bar { display:flex; height:10px; border-radius:999px; overflow:hidden; background: var(--soft); margin:.2rem 0 .6rem; }
+.lp-bar i { display:block; background: var(--ink); } .lp-bar i + i { background: var(--blue); }
+.lp-stats { display:flex; flex-wrap:wrap; gap:8px; margin: 14px 0 6px; }
+.lp-stats span { background: rgba(255,255,255,.9); border:1px solid var(--line); border-radius:999px; padding:.38rem .85rem; font-size:.84rem; color: var(--ink2); }
+.lp-stats b { font-weight:600; color: var(--ink); margin-right:.25rem; }
+
+/* alert */
+.lp-alert { background:#fff; border:1.5px solid #FCA5A5; border-radius:18px; padding:.85rem 1.1rem; margin: 10px 0 4px; box-shadow: var(--shadow); }
+.lp-alert .h { display:flex; align-items:center; gap:.5rem; font-weight:600; color: var(--bad); font-size:.9rem; margin-bottom:.35rem; }
+.lp-alert .i { display:grid; grid-template-columns: 230px 1fr; gap:.8rem; padding:.45rem 0; border-top:1px solid #FEE2E2; font-size:.86rem; color: var(--ink2); }
+.lp-alert .i .k { font-size:.72rem; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color: var(--bad); padding-top:.1rem; }
+.lp-alert code { background: var(--bad-bg) !important; }
+
+/* tabs (shadcn-style) */
+div[role="tablist"] { background: rgba(255,255,255,.75); border:1px solid var(--line); border-radius: 14px; padding: 4px; gap: 2px;
+  width: fit-content; margin-top: 18px; box-shadow: var(--shadow); border-bottom: 1px solid var(--line) !important; }
+div[data-testid="stTab"] { border-radius: 10px !important; padding: .5rem 1.05rem !important; border: none !important; }
+div[data-testid="stTab"][aria-selected="true"] { background: var(--ink) !important; }
+div[data-testid="stTab"][aria-selected="true"] p { color:#fff !important; }
+div[data-testid="stTab"] p { font-weight: 500; font-size: .9rem; color: var(--ink2); }
+div[role="tablist"] + div, div[role="tablist"] > span { border: none !important; }
+.lp-h2 { font-size:1.45rem; font-weight:600; letter-spacing:-.03em; color: var(--ink); margin: .9rem 0 .15rem; }
+.lp-h2 i { font-family: var(--serif); font-weight:400; }
+.lp-sub { color: var(--mut); font-size:.9rem; margin-bottom: .9rem; max-width: 760px; }
+
+/* inbox (exceptions) */
+.lp-todo { display:grid; grid-template-columns: 150px 1fr; gap: .9rem; align-items:start; }
+.lp-todo .m { color: var(--ink); font-size:.93rem; line-height:1.45; }
+
+/* raw evidence */
+.lp-src { display:grid; grid-template-columns: 96px 1fr; gap:.6rem; font-size:.78rem; line-height:1.45; padding:.2rem 0; }
+.lp-src .w { color: var(--mut); font-size:.7rem; font-weight:600; text-transform:uppercase; letter-spacing:.05em; padding-top:.3rem; }
+.lp-src .q { font-family: var(--mono); color: var(--ink); background: var(--soft); border-radius:8px; padding:.3rem .55rem; word-break: break-word; }
+.lp-src .q small { display:block; font-family: var(--sans); color: var(--mut); font-size:.7rem; }
+.lp-raw { padding: .7rem 1rem .75rem; border-bottom: 1px solid var(--line); }
+.lp-raw .t { font-size:.7rem; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color: var(--mut); margin-bottom:.25rem; }
+
+/* trace */
+.lp-pipe { display:grid; grid-template-columns: 1fr 22px 1fr 22px 1fr; align-items:stretch; gap:.35rem; margin:.2rem 0 1rem; }
+.lp-pipe .b { background:#fff; border:1px solid var(--line); border-radius:14px; padding:.6rem .8rem; }
+.lp-pipe .b b { display:block; font-size:.86rem; font-weight:600; color: var(--ink); }
+.lp-pipe .b span { font-size:.76rem; color: var(--mut); }
+.lp-pipe .a { color: var(--mut); align-self:center; text-align:center; }
+.lp-feed { background:#fff; border:1px solid var(--line); border-radius:18px; margin: 0 0 12px; overflow:hidden; box-shadow: var(--shadow); }
+.lp-feed.rej { border: 2px solid var(--bad); }
+.lp-feed .hd { display:flex; justify-content:space-between; align-items:center; padding:.7rem 1rem; border-bottom:1px solid var(--line); }
+.lp-feed .pair { font-weight:600; color: var(--ink); font-size:.95rem; }
+.lp-step { display:grid; grid-template-columns: 26px 1fr; gap:.7rem; padding:.65rem 1rem; }
+.lp-step + .lp-step { border-top: 1px solid var(--line); }
+.lp-step .ic { width:26px; height:26px; border-radius:8px; display:grid; place-items:center; font-size:.75rem; font-weight:600; color:#fff; background: var(--ink); }
+.lp-step.p .ic { background: var(--blue); } .lp-step.v.acc .ic { background: var(--ok); } .lp-step.v.rej .ic { background: var(--bad); }
+.lp-step .lb { font-size:.7rem; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color: var(--mut); }
+.lp-step .tx { font-size:.88rem; color: var(--ink2); line-height:1.5; }
+.lp-step.c .tx { font-family: var(--mono); font-size:.82rem; }
+.lp-verdict { font-size:.7rem; font-weight:700; letter-spacing:.06em; padding:.12rem .45rem; border-radius:6px; margin-right:.4rem; color:#fff; }
+.lp-verdict.acc { background: var(--ok); } .lp-verdict.rej { background: var(--bad); }
+.lp-rule { font-family: var(--mono); font-size:.78rem; color: var(--ink2); line-height:1.75; }
+.lp-rule b { color: var(--ok); }
+.lp-entry { border-left:3px solid var(--line); padding:.35rem .8rem; margin:.3rem 0; font-size:.85rem; background: var(--soft); border-radius: 0 10px 10px 0; }
+.lp-entry.acc { border-color: var(--ok); } .lp-entry.rej { border-color: var(--bad); }
+.lp-entry small { color: var(--mut); display:block; font-size:.7rem; font-weight:600; text-transform:uppercase; letter-spacing:.04em; }
+
+/* widgets */
+.stButton > button, .stDownloadButton > button { border-radius: 999px; font-weight: 500; border:1px solid var(--line); background:#fff; color: var(--ink); padding: .5rem 1.15rem; }
+.stButton > button[kind="primary"] { background: var(--ink); border-color: var(--ink); color:#fff; box-shadow: 0 8px 20px -8px rgba(11,15,20,.6); }
+.stButton > button[kind="primary"]:hover { background:#252B35; border-color:#252B35; color:#fff; }
+.stButton > button:hover, .stDownloadButton > button:hover { border-color: var(--blue); color: var(--blue); }
+.stDownloadButton > button { width:100%; justify-content:flex-start; border-radius: 14px; padding: .8rem 1rem; }
+div[data-testid="stTextInput"] input { background: var(--soft); border-radius: 12px; font-size:.86rem; }
+div[data-testid="stTextInput"] div[data-baseweb="input"] { border-radius: 12px; border-color: transparent; }
+div[data-testid="stFileUploaderDropzone"] { background: var(--soft); border: 1.5px dashed rgba(15,23,42,.15); border-radius: 16px; }
+div[data-testid="stExpander"] details { background:#fff; border:1px solid var(--line); border-radius: 16px; }
+div[data-testid="stAlertContainer"] { background:#fff; border:1px solid var(--line); border-radius: 14px; color: var(--ink2); }
+div[data-testid="stDataFrame"] { border-radius: 14px; overflow:hidden; border:1px solid var(--line); }
+.lp-foot { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--line); color: var(--mut); font-size: .8rem; display:flex; justify-content:space-between; gap:1rem; }
+.lp-foot b { color: var(--ink); font-weight:600; } .lp-foot b i { font-family: var(--serif); font-weight:400; color: var(--blue); }
 </style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
 
-st.session_state.setdefault("lang", "ru")
+st.session_state.setdefault("lang", DEFAULT_LANG)
 st.session_state.setdefault("folder", "")
+
+
+def esc(x) -> str:
+    return html.escape(str(x), quote=False)
 
 
 def money(x: Decimal | None) -> str:
@@ -62,6 +209,7 @@ def money(x: Decimal | None) -> str:
 
 def _use_sample() -> None:
     st.session_state["folder"] = str(SAMPLE_DIR)
+    st.session_state["autorun"] = True  # one click: pick the sample and close it
 
 
 # ----------------------------------------------------------------- input handling
@@ -87,6 +235,9 @@ def _classify_into(src_name: str, data: bytes, root: Path, seen: dict) -> None:
         (root / "emails" / base).write_bytes(data)
 
 
+ZIP_MAX_FILES, ZIP_MAX_TOTAL, ZIP_MAX_FILE = 2000, 200 * 1024 * 1024, 50 * 1024 * 1024
+
+
 def build_folder_from_uploads(files) -> tuple[Path, dict]:
     root = Path(tempfile.mkdtemp(prefix="ledgerproof_"))
     seen: dict = {}
@@ -94,9 +245,15 @@ def build_folder_from_uploads(files) -> tuple[Path, dict]:
         data = f.getvalue()
         if f.name.lower().endswith(".zip"):
             with zipfile.ZipFile(io.BytesIO(data)) as z:  # BadZipFile handled by caller
-                for info in z.infolist():
-                    if not info.is_dir():
-                        _classify_into(info.filename, z.read(info), root, seen)
+                infos = [i for i in z.infolist() if not i.is_dir()]
+                total = sum(i.file_size for i in infos)
+                # zip-bomb guard: limits on entry count, total and per-file unpacked size, compression ratio
+                if (len(infos) > ZIP_MAX_FILES or total > ZIP_MAX_TOTAL
+                        or any(i.file_size > ZIP_MAX_FILE or (i.compress_size and i.file_size > 100 * i.compress_size)
+                               for i in infos)):
+                    raise zipfile.BadZipFile("archive too large or suspicious (zip-bomb guard)")
+                for info in infos:
+                    _classify_into(info.filename, z.read(info), root, seen)
         else:
             _classify_into(f.name, data, root, seen)
     return root, seen
@@ -178,102 +335,271 @@ def run_pipeline(lang: str, folder_text: str, uploads, force_offline: bool) -> N
             shutil.rmtree(tmp_root, ignore_errors=True)
 
 
-# ----------------------------------------------------------------- rendering
-def render_balance(lang: str, result) -> None:
+
+
+
+# ----------------------------------------------------------------- rendering helpers
+def _clip(text, n: int) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+
+
+def _src_kind(lang: str, file: str) -> str:
+    f = str(file).lower().replace("\\", "/")
+    if f.endswith((".csv", ".xlsx")):
+        return tr(lang, "raw_bank")
+    if f.endswith(".eml") or "emails/" in f:
+        return tr(lang, "raw_email")
+    if f.endswith((".pdf", ".txt")) or "invoices/" in f:
+        return tr(lang, "raw_doc")
+    return tr(lang, "raw_other")
+
+
+def _src_rows(lang: str, ev_list, limit: int = 4) -> str:
+    return "".join(
+        f'<div class="lp-src"><span class="w">{esc(_src_kind(lang, e.file))}</span>'
+        f'<span class="q"><small>{esc(e.file)} · {esc(e.locator)}</small>{esc(e.quote or "—")}</span></div>'
+        for e in (ev_list or [])[:limit])
+
+
+def _usage(result) -> dict:
+    """`result.usage` when the engine provides it; otherwise derive the split from matches."""
+    u = dict(getattr(result, "usage", None) or {})
+    txs = result.inputs.statement.transactions
+    agent_tx = {t for m in result.matches if m.kind == "agent" and m.status != "rejected" for t in m.tx_ids}
+    u.setdefault("total_txs", len(txs))
+    u.setdefault("agent_txs", len(agent_tx))
+    u.setdefault("deterministic_txs", u["total_txs"] - u["agent_txs"])
+    if "deterministic_pct" not in u:
+        u["deterministic_pct"] = round(100 * u["deterministic_txs"] / u["total_txs"], 1) if u["total_txs"] else 0
+    u.setdefault("verifier_accepts", sum(1 for m in result.matches if m.kind == "agent" and m.status == "verified"))
+    u.setdefault("verifier_rejects", sum(1 for m in result.matches if m.kind == "agent" and m.status == "rejected"))
+    return u
+
+
+def _num(v) -> str:
+    return "—" if v is None else f"{v:,}".replace(",", " ")
+
+
+def _open_issues(result) -> list:
+    return [i for i in result.issues if i.kind != "amount_mismatch"]
+
+
+# ----------------------------------------------------------------- page blocks
+def render_nav(lang: str, is_live: bool) -> None:
+    mode = tr(lang, "mode_live" if is_live else "mode_offline")
+    st.markdown(
+        f'<div class="lp-nav"><div class="lp-brand">{MARK_SVG}<span>Ledger<i>Proof</i></span></div>'
+        f'<span class="lp-mode {"live" if is_live else ""}"><span class="dot"></span>{esc(mode)}</span></div>',
+        unsafe_allow_html=True)
+    _, a, b = st.columns([3.2, 1.1, 1.3], vertical_alignment="center")
+    a.radio("Language", list(LANGS), format_func=LANGS.get, key="lang", horizontal=True, label_visibility="collapsed")
+    b.checkbox(tr(lang, "force_offline"), key="force_offline", help=tr(lang, "force_offline_help"))
+
+
+def render_inputs(lang: str) -> bool:
+    """Folder / upload / run. Returns True when 'Close the month' was clicked."""
+    st.markdown(f'<div class="lp-t">{esc(tr(lang, "own_files"))}</div>', unsafe_allow_html=True)
+    c1, c2 = st.columns([4.5, 1.4], vertical_alignment="bottom")
+    c1.text_input(tr(lang, "folder_label"), key="folder", help=tr(lang, "folder_help"))
+    clicked = c2.button(tr(lang, "run_btn"), key="btn_run", type="primary", use_container_width=True)
+    st.file_uploader(tr(lang, "upload_label"), accept_multiple_files=True,
+                     type=["csv", "pdf", "txt", "eml", "zip"], key="uploads")
+    return clicked
+
+
+def render_hero(lang: str) -> None:
+    st.markdown(
+        f'<div class="lp-hero"><span class="lp-eyebrow">✦ {esc(tr(lang, "hero_eyebrow"))}</span>'
+        f'<h1>{esc(tr(lang, "hero_a"))}<br><i>{esc(tr(lang, "hero_i"))}</i> {esc(tr(lang, "hero_b"))}</h1>'
+        f'<p>{esc(tr(lang, "hero_sub"))}</p></div>', unsafe_allow_html=True)
+    _, mid, _ = st.columns([1.6, 1, 1.6])
+    mid.button(tr(lang, "try_sample") + "  →", key="btn_sample", on_click=_use_sample, type="primary",
+               use_container_width=True)
+
+
+def render_how(lang: str) -> None:
+    cards = [("1", "#0B0F14", "#fff", "how_1"), ("2", "#1F7AE0", "#fff", "how_2"), ("3", "#D6F36A", "#0B0F14", "how_3")]
+    st.markdown('<div class="lp-how">' + "".join(
+        f'<div class="lp-card"><div class="ic" style="background:{bg};color:{fg}">{n}</div>'
+        f'<div class="lp-t">{esc(tr(lang, k + "_t"))}</div><div class="lp-s">{esc(tr(lang, k + "_s"))}</div></div>'
+        for n, bg, fg, k in cards) + "</div>", unsafe_allow_html=True)
+
+
+def render_result_header(lang: str, result) -> None:
+    state = result.balance_state
+    n = len(_open_issues(result))
+    a, i = {
+        "verified": (tr(lang, "res_verified_a"), tr(lang, "res_verified_i")),
+        "explained": (tr(lang, "res_explained_a"), tr(lang, "res_explained_i", n=n)),
+        "not_checkable": (tr(lang, "res_nocheck_a"), tr(lang, "res_nocheck_i")),
+    }.get(state, (tr(lang, "res_fail_a"), tr(lang, "res_fail_i")))
     s = result.inputs.statement
-    total = sum((t.amount for t in s.transactions), Decimal("0"))
+    period = ""
+    if s.transactions:
+        d0, d1 = min(t.date for t in s.transactions), max(t.date for t in s.transactions)
+        period = f" · {d0:%d.%m.%Y} – {d1:%d.%m.%Y}"
+    st.markdown(f'<div class="lp-res"><span class="lp-eyebrow">{esc(tr(lang, "res_eyebrow"))}{esc(period)}</span>'
+                f'<h1>{esc(a)} <i>{esc(i)}</i></h1><p>{esc(tr(lang, "tagline"))}</p></div>', unsafe_allow_html=True)
+
+
+def render_bento(lang: str, result) -> None:
+    s = result.inputs.statement
     cur = s.account_currency
+    total = sum((t.amount for t in s.transactions), Decimal("0"))
     diff = money(abs(result.balance_diff))
     state = result.balance_state
-    cls, title = {
-        "verified": ("lp-ok", tr(lang, "balance_ok")),
-        "explained": ("lp-warn", tr(lang, "balance_explained", diff=diff)),
-        "not_checkable": ("lp-neutral", tr(lang, "balance_nocheck")),
-    }.get(state, ("lp-bad", tr(lang, "balance_fail", diff=diff)))
-    icon = {"lp-ok": "✅", "lp-warn": "⚠️", "lp-bad": "⛔"}.get(cls, "ℹ️")
+    chip, title, stamp = {
+        "verified": ("ok", tr(lang, "balance_ok"), tr(lang, "stamp_verified")),
+        "explained": ("warn", tr(lang, "balance_explained", diff=diff), tr(lang, "stamp_explained")),
+        "not_checkable": ("", tr(lang, "balance_nocheck"), tr(lang, "stamp_nocheck")),
+    }.get(state, ("bad", tr(lang, "balance_fail", diff=diff), tr(lang, "stamp_fail")))
+    u = _usage(result)
+    pct = float(u.get("deterministic_pct") or 0)
+    tok = None if u.get("tokens_in") is None else (u.get("tokens_in") or 0) + (u.get("tokens_out") or 0)
+    acc, rej = u.get("verifier_accepts") or 0, u.get("verifier_rejects") or 0
+    rest = max(0, (u.get("total_txs") or 0) - (u.get("deterministic_txs") or 0) - (u.get("agent_txs") or 0))
+    rest_txt = esc(tr(lang, "share_rest", n=rest)) if rest else ""
     st.markdown(
-        f"""<div class="lp-card {cls}"><h3>{icon} {title}</h3><div class="lp-nums">
-        <div><span>{tr(lang, 'opening')}</span><b>{money(s.opening_balance)} {cur}</b></div>
-        <div><span>{tr(lang, 'sum_tx')}</span><b>{money(total)} {cur}</b></div>
-        <div><span>{tr(lang, 'closing')}</span><b>{money(s.closing_balance)} {cur}</b></div>
-        <div><span>{tr(lang, 'diff')}</span><b>{money(result.balance_diff)} {cur}</b></div>
-        </div></div>""",
+        f"""<div class="lp-bento">
+        <div class="lp-card"><div class="lp-row"><span class="lp-t">{esc(tr(lang, 'balance_label'))}</span>
+          <span class="lp-chip {chip}">● {esc(stamp)}</span></div>
+          <div class="lp-big">{money(result.balance_diff)}<small>{esc(cur)} Δ</small></div>
+          <div class="lp-s">{esc(title)}</div>
+          <div class="lp-eq"><div><span>{esc(tr(lang, 'opening'))}</span><b>{money(s.opening_balance)}</b></div>
+          <div><span>{esc(tr(lang, 'sum_tx'))}</span><b>{money(total)}</b></div>
+          <div><span>{esc(tr(lang, 'closing'))}</span><b>{money(s.closing_balance)}</b></div></div></div>
+        <div class="lp-card"><div class="lp-row"><span class="lp-t">{esc(tr(lang, 'split_title'))}</span>
+          <span class="lp-chip lime">Decimal</span></div>
+          <div class="lp-big">{pct:g}%</div>
+          <div class="lp-bar"><i style="width:{pct}%"></i><i style="width:{100 - pct}%"></i></div>
+          <div class="lp-s">{esc(tr(lang, 'share_of', det=u['deterministic_txs'], total=u['total_txs'], llm=u['agent_txs']))}{rest_txt}</div></div>
+        <div class="lp-card"><div class="lp-row"><span class="lp-t">{esc(tr(lang, 'claude_card'))}</span>
+          <span class="lp-chip {'bad' if rej else 'ok'}">{'✘ ' + str(rej) + ' ' + esc(tr(lang, 'verdict_reject')) if rej else '✔ ' + esc(tr(lang, 'verdict_accept'))}</span></div>
+          <div class="lp-big">{acc}<small>/ {acc + rej}</small></div>
+          <div class="lp-s">{esc(tr(lang, 'claude_card_sub', rej=rej, calls=_num(u.get('llm_calls')), tok=_num(tok)))}
+          · {esc(tr(lang, 'split_veto'))}: {_num(u.get('python_vetoes'))}</div></div>
+        </div>""",
         unsafe_allow_html=True,
     )
+    txs = s.transactions
+    count = lambda st_: sum(1 for t in txs if t.status == st_)  # noqa: E731
+    stats = [("kpi_ops", len(txs)), ("kpi_matched", count("matched")), ("kpi_dups", count("duplicate")),
+             ("kpi_missing", count("missing_document")),
+             ("kpi_unpaid", sum(1 for i in result.issues if i.kind == "unpaid_document")),
+             ("kpi_quarantine", len(result.inputs.quarantine))]
+    st.markdown('<div class="lp-stats">' + "".join(f"<span><b>{v}</b>{esc(tr(lang, k))}</span>" for k, v in stats) + "</div>",
+                unsafe_allow_html=True)
 
 
-def render_kpis(lang: str, result) -> None:
-    txs = result.inputs.statement.transactions
-    count = lambda s: sum(1 for t in txs if t.status == s)  # noqa: E731
-    items = [
-        ("kpi_ops", len(txs)), ("kpi_matched", count("matched")), ("kpi_dups", count("duplicate")),
-        ("kpi_missing", count("missing_document")),
-        ("kpi_unpaid", sum(1 for i in result.issues if i.kind == "unpaid_document")),
-        ("kpi_quarantine", len(result.inputs.quarantine)),
-    ]
-    # two rows of three so labels are never truncated on laptop widths
-    for row in (items[:3], items[3:]):
-        for col, (key, val) in zip(st.columns(3), row):
-            col.metric(tr(lang, key), val)
+def render_alerts(lang: str, result) -> None:
+    """Quarantine and verifier rejects are surfaced above everything else, with the raw line."""
+    items = []
+    for q in result.inputs.quarantine:
+        raw = f"<br><code>{esc(_clip(q.raw, 140))}</code>" if getattr(q, "raw", "") else ""
+        items.append(f'<div class="i"><span class="k">{esc(tr(lang, "alert_quarantine"))}</span>'
+                     f'<span><b>{esc(q.file)}</b> · {esc(q.locator)} — {esc(q.reason)}{raw}</span></div>')
+    for m in result.matches:
+        if m.status == "rejected":
+            ev = m.evidence[0] if m.evidence else None
+            raw = f"<br><code>{esc(ev.file)} · {esc(ev.locator)}: {esc(_clip(ev.quote, 120))}</code>" if ev else ""
+            items.append(f'<div class="i"><span class="k">✘ {esc(tr(lang, "alert_reject"))}</span>'
+                         f'<span><b>{esc(", ".join(m.tx_ids))} ↔ {esc(", ".join(m.doc_ids))}</b> — '
+                         f'{esc(_clip(m.verifier_reason or m.explanation, 220))}{raw}</span></div>')
+    if items:
+        st.markdown(f'<div class="lp-alert"><div class="h">⚠ {esc(tr(lang, "alert_title"))} · {len(items)}</div>{"".join(items)}</div>',
+                    unsafe_allow_html=True)
 
 
-def _ev_line(lang: str, ev_list) -> str:
-    if not ev_list:
-        return ""
-    parts = [f"`{e.file}` · {e.locator}" + (f" — «{e.quote}»" if e.quote else "") for e in ev_list[:2]]
-    return f"{tr(lang, 'evidence_prefix')}: " + "; ".join(parts)
+def _todo(tag_cls: str, tag: str, msg: str, ev_html: str) -> None:
+    st.markdown(f'<div class="lp-todo"><span><span class="lp-chip {tag_cls}">{esc(tag)}</span></span>'
+                f'<div><div class="m">{esc(msg)}</div><div style="margin-top:.45rem">{ev_html}</div></div></div>',
+                unsafe_allow_html=True)
 
 
 def render_actions(lang: str, run: dict) -> None:
     result = run["result"]
     txs = {t.id: t for t in result.inputs.statement.transactions}
     order = {"duplicate_charge": 0, "missing_document": 1, "unpaid_document": 2, "quarantine": 3}
-    issues = sorted(result.issues, key=lambda i: order.get(i.kind, 4))
-    st.subheader(tr(lang, "todo_title"))
-    shown = 0
+    issues = sorted(_open_issues(result), key=lambda i: order.get(i.kind, 4))
+    st.markdown(f'<div class="lp-h2">{esc(tr(lang, "todo_title"))}</div>', unsafe_allow_html=True)
     for n, i in enumerate(issues):
-        if i.kind == "amount_mismatch":
-            continue  # already expressed by the balance card
-        shown += 1
         t = txs.get(i.tx_ids[0]) if i.tx_ids else None
         cur = t.currency if t else ""
-        with st.container(border=True):
+        ev = _src_rows(lang, i.evidence, 2)
+        with st.container(border=True, key=f"card_todo_{n}"):
             if i.kind == "duplicate_charge" and t:
                 orig = i.tx_ids[1] if len(i.tx_ids) > 1 else "—"
-                st.markdown("🔁 " + tr(lang, "todo_dup", desc=t.description, amount=money(abs(t.amount)),
-                                      cur=cur, date=f"{t.date:%d.%m}", orig=orig))
+                _todo("bad", tr(lang, "st_duplicate"), tr(lang, "todo_dup", desc=t.description, amount=money(abs(t.amount)),
+                                                         cur=cur, date=f"{t.date:%d.%m}", orig=orig), ev)
                 for name, data in run["drafts"].items():
                     if name.startswith("dispute_duplicate_") and any(x in name for x in i.tx_ids):
-                        st.download_button(tr(lang, "todo_dup_btn"), data, file_name=name,
+                        st.download_button("✉  " + tr(lang, "todo_dup_btn"), data, file_name=name,
                                            mime="message/rfc822", key=f"dl_dispute_{n}")
                         break
             elif i.kind == "missing_document" and t:
-                st.markdown("📄 " + tr(lang, "todo_missing", desc=t.description, amount=money(abs(t.amount)),
-                                      cur=cur, date=f"{t.date:%d.%m}"))
+                _todo("warn", tr(lang, "kpi_missing"), tr(lang, "todo_missing", desc=t.description,
+                                                          amount=money(abs(t.amount)), cur=cur, date=f"{t.date:%d.%m}"), ev)
             elif i.kind == "unpaid_document":
-                st.markdown("💸 " + tr(lang, "todo_unpaid", doc=", ".join(i.doc_ids), amount=money(i.amount),
-                                      cur=next((d.currency for d in result.inputs.documents if d.id in i.doc_ids), "")))
+                _todo("", tr(lang, "kpi_unpaid"), tr(lang, "todo_unpaid", doc=", ".join(i.doc_ids), amount=money(i.amount),
+                      cur=next((d.currency for d in result.inputs.documents if d.id in i.doc_ids), "")), ev)
             elif i.kind == "quarantine":
-                ev = i.evidence[0] if i.evidence else None
-                where = f"{ev.file}, {ev.locator}" if ev else "—"
+                e0 = i.evidence[0] if i.evidence else None
+                where = f"{e0.file}, {e0.locator}" if e0 else "—"
                 reason = i.message.split("—", 1)[-1].strip()
-                st.markdown("🚧 " + tr(lang, "todo_quarantine", where=where, reason=reason))
+                _todo("bad", tr(lang, "kpi_quarantine"), tr(lang, "todo_quarantine", where=where, reason=reason), "")
             else:
-                st.markdown("• " + tr(lang, "todo_other", msg=i.message))
-            line = _ev_line(lang, i.evidence)
-            if line:
-                st.caption(line)
-    if not shown:
+                _todo("", "•", tr(lang, "todo_other", msg=i.message), ev)
+    if not issues:
         st.success(tr(lang, "todo_empty"))
+
+
+def render_feed(lang: str, result) -> None:
+    """Agent Verification Trace: raw evidence → Claude proposal → Python check → isolated verifier."""
+    st.markdown(f'<div class="lp-h2">{esc(tr(lang, "feed_title"))}</div><div class="lp-sub">{esc(tr(lang, "feed_sub"))}</div>'
+                f'<div class="lp-pipe"><div class="b"><b>① {esc(tr(lang, "pipe_1"))}</b><span>{esc(tr(lang, "pipe_1s"))}</span></div>'
+                f'<div class="a">→</div><div class="b"><b>② {esc(tr(lang, "pipe_2"))}</b><span>{esc(tr(lang, "pipe_2s"))}</span></div>'
+                f'<div class="a">→</div><div class="b"><b>③ {esc(tr(lang, "pipe_3"))}</b><span>{esc(tr(lang, "pipe_3s"))}</span></div></div>',
+                unsafe_allow_html=True)
+    agent = sorted([m for m in result.matches if m.kind == "agent"], key=lambda m: m.status != "rejected")
+    if not agent:
+        st.info(tr(lang, "feed_empty"))
+    cols = st.columns(2) if len(agent) > 1 else [st.container()]
+    for k, m in enumerate(agent):
+        ok = m.status != "rejected"
+        claim, _, check = str(m.explanation).partition(" | ")
+        v = "acc" if ok else "rej"
+        verdict = tr(lang, "verdict_accept" if ok else "verdict_reject")
+        raw = (f'<div class="lp-raw"><div class="t">{esc(tr(lang, "raw_title"))}</div>{_src_rows(lang, m.evidence)}</div>'
+               if m.evidence else "")
+        cols[k % len(cols)].markdown(
+            f"""<div class="lp-feed {'' if ok else 'rej'}"><div class="hd"><span class="pair">{esc(', '.join(m.tx_ids))} ↔ {esc(', '.join(m.doc_ids))}</span>
+            <span class="lp-chip {'ok' if ok else 'bad'}">{'✔' if ok else '✘'} {esc(verdict)}</span></div>{raw}
+            <div class="lp-step p"><div class="ic">1</div><div><div class="lb">{esc(tr(lang, 'feed_step_propose'))}</div>
+              <div class="tx">{esc(_clip(claim, 260))}</div></div></div>
+            <div class="lp-step c"><div class="ic">2</div><div><div class="lb">{esc(tr(lang, 'feed_step_check'))}</div>
+              <div class="tx">{esc(check or '—')}</div></div></div>
+            <div class="lp-step v {v}"><div class="ic">{'✔' if ok else '✘'}</div><div><div class="lb">{esc(tr(lang, 'feed_step_verify'))}</div>
+              <div class="tx"><span class="lp-verdict {v}">{esc(verdict)}</span>{esc(_clip(m.verifier_reason or '—', 420))}</div></div></div></div>""",
+            unsafe_allow_html=True,
+        )
+    rule = [m for m in result.matches if m.kind != "agent" and m.status != "rejected"]
+    if rule:
+        lines = "<br>".join(f"<b>✔</b> {esc(', '.join(m.tx_ids))} ↔ {esc(', '.join(m.doc_ids))} · {esc(tr(lang, f'kind_{m.kind}'))}"
+                            for m in rule)
+        with st.expander(f"{tr(lang, 'feed_rule_title')} · {len(rule)}"):
+            st.markdown(f'<div class="lp-rule">{lines}</div>', unsafe_allow_html=True)
+    with st.expander(tr(lang, "full_log")):
+        render_agent(lang, result)
 
 
 def _verdict(lang: str, m) -> str:
     if m is None:
         return tr(lang, "verdict_none")
     if m.status == "rejected":
-        return "❌ " + tr(lang, "verdict_rejected")
+        return "✘ " + tr(lang, "verdict_rejected")
     if m.kind == "agent":
-        return "✅ " + tr(lang, "verdict_accepted")
+        return "✔ " + tr(lang, "verdict_accepted")
     return tr(lang, "verdict_rule")
 
 
@@ -308,97 +634,123 @@ def render_ops(lang: str, result) -> None:
 
 
 def render_agent(lang: str, result) -> None:
-    entries = [e for e in result.agent_log if e.get("actor") in ("proposer", "verifier", "system")]
+    entries = [e for e in result.agent_log if e.get("actor") in ("proposer", "verifier", "system", "engine")]
     if not entries:
         st.info(tr(lang, "agent_empty"))
         return
     for e in entries:
         status = e.get("status")
         cls = "acc" if status == "verified" else "rej" if status == "rejected" else "inf"
-        mark = {"acc": "✅ " + tr(lang, "accepted"), "rej": "❌ " + tr(lang, "rejected")}.get(cls, "")
-        actor = tr(lang, f"actor_{e['actor']}")
-        msg = str(e.get("message", "")).replace("<", "&lt;").replace(">", "&gt;")
-        st.markdown(f'<div class="lp-entry {cls}"><small>#{e.get("step", "")} · {actor} {mark}</small>{msg}</div>',
-                    unsafe_allow_html=True)
+        mark = {"acc": "✔ " + tr(lang, "accepted"), "rej": "✘ " + tr(lang, "rejected")}.get(cls, "")
+        actor = tr(lang, f"actor_{e['actor']}") if e["actor"] != "engine" else "Python"
+        st.markdown(f'<div class="lp-entry {cls}"><small>#{esc(e.get("step", ""))} · {esc(actor)} {esc(mark)}</small>'
+                    f'{esc(e.get("message", ""))}</div>', unsafe_allow_html=True)
 
 
-def render_evidence(lang: str, result) -> None:
-    if not result.matches:
-        st.info(tr(lang, "evidence_empty"))
+def _explain(result, tx_id: str) -> dict:
+    """Reuse the MCP server's explain_transaction (read-only) on this UI run; fall back to the same fields."""
+    try:
+        from ledgerproof import mcp_server
+        mcp_server._last["result"] = result
+        return mcp_server.explain_transaction(tx_id)
+    except Exception:  # noqa: BLE001 - mcp package missing etc.
+        tx = next(t for t in result.inputs.statement.transactions if t.id == tx_id)
+        ms = [m for m in result.matches if tx.id in m.tx_ids]
+        ev = lambda e: f"{e.file} {e.locator}: {e.quote}"  # noqa: E731
+        return {"id": tx.id, "status": tx.status, "evidence": ev(tx.evidence),
+                "matches": [{"docs": m.doc_ids, "kind": m.kind, "status": m.status, "verifier": m.verifier_reason,
+                             "evidence": [ev(e) for e in m.evidence]} for m in ms],
+                "issues": [i.message for i in result.issues if tx.id in i.tx_ids]}
+
+
+def render_explain(lang: str, result) -> None:
+    txs = result.inputs.statement.transactions
+    st.markdown(f'<div class="lp-h2" style="font-size:1.15rem">{esc(tr(lang, "explain_title"))}</div>', unsafe_allow_html=True)
+    tid = st.selectbox(tr(lang, "explain_label"), [t.id for t in txs], key="explain_tx", label_visibility="collapsed",
+                       format_func=lambda i: next(f"{t.id} · {t.description} · {money(t.amount)} {t.currency}" for t in txs if t.id == i))
+    d = _explain(result, tid)
+    if "error" in d:
+        st.warning(d["error"])
         return
-    for m in result.matches:
-        icon = "❌" if m.status == "rejected" else "✅"
-        head = f"{icon} {', '.join(m.tx_ids)} ↔ {', '.join(m.doc_ids)} · {tr(lang, f'kind_{m.kind}')}"
-        with st.expander(head, expanded=False):
-            st.write(m.explanation)
-            if m.verifier_reason:
-                st.caption(f"{tr(lang, 'reason')}: {m.verifier_reason}")
-            for ev in m.evidence:
-                st.markdown(f"- `{ev.file}` · {ev.locator}: «{ev.quote}»")
+    status = tr(lang, f"st_{d.get('status')}") if d.get("status") else "—"
+    row = lambda w, q: f'<div class="lp-src"><span class="w">{esc(w)}</span><span class="q">{q}</span></div>'  # noqa: E731
+    parts = [row(tr(lang, "raw_bank"), esc(d.get("evidence", ""))), row(tr(lang, "explain_status"), esc(status))]
+    for m in d.get("matches", []):
+        v = "acc" if m.get("status") != "rejected" else "rej"
+        ev = "".join(f"<br>{esc(x)}" for x in m.get("evidence", []))
+        reason = f'<br><small>{esc(tr(lang, "reason"))}: {esc(m["verifier"])}</small>' if m.get("verifier") else ""
+        parts.append(row(tr(lang, "explain_links"), f'<span class="lp-verdict {v}">{esc(m.get("status", ""))}</span>'
+                         f'{esc(", ".join(m.get("docs", [])))} · {esc(tr(lang, "kind_" + str(m.get("kind"))))}{ev}{reason}'))
+    if not d.get("matches"):
+        parts.append(row(tr(lang, "explain_links"), esc(tr(lang, "explain_none"))))
+    for msg in d.get("issues", []):
+        parts.append(row(tr(lang, "explain_issues"), esc(msg)))
+    st.markdown("".join(parts), unsafe_allow_html=True)
 
 
 def render_downloads(lang: str, run: dict) -> None:
     f = run["files"]
+    st.markdown(f'<div class="lp-h2">{esc(tr(lang, "files_title"))}</div>', unsafe_allow_html=True)
     c = st.columns(4)
-    c[0].download_button(tr(lang, "dl_xlsx"), f["xlsx"], "monthly_close.xlsx",
+    c[0].download_button("▦  " + tr(lang, "dl_xlsx"), f["xlsx"], "monthly_close.xlsx",
                          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", key="dl_xlsx")
-    c[1].download_button(tr(lang, "dl_csv"), f["csv"], "accounting_import.csv", "text/csv", key="dl_csv")
-    c[2].download_button(tr(lang, "dl_drafts"), run["drafts_zip"], "drafts.zip", "application/zip", key="dl_drafts",
+    c[1].download_button("≡  " + tr(lang, "dl_csv"), f["csv"], "accounting_import.csv", "text/csv", key="dl_csv")
+    c[2].download_button("✉  " + tr(lang, "dl_drafts"), run["drafts_zip"], "drafts.zip", "application/zip", key="dl_drafts",
                          disabled=not run["drafts"])
-    c[3].download_button(tr(lang, "dl_html"), f["html"], "report.html", "text/html", key="dl_html")
+    c[3].download_button("◧  " + tr(lang, "dl_html"), f["html"], "report.html", "text/html", key="dl_html")
     st.caption(tr(lang, "dl_where", path=run["run_dir"]))
 
 
 # ----------------------------------------------------------------- page
-with st.sidebar:
-    st.radio("Язык / Тіл", list(LANGS), format_func=LANGS.get, key="lang", horizontal=True)
 lang = st.session_state["lang"]
+is_live = has_credentials() and not st.session_state.get("force_offline", False)
+render_nav(lang, is_live)
+lang = st.session_state["lang"]
+force_offline = st.session_state.get("force_offline", False)
+run = st.session_state.get("run")
 
-live_available = has_credentials()
-head_l, head_r = st.columns([3, 1])
-head_l.title("🧾 " + tr(lang, "app_title"))
-head_l.write(tr(lang, "tagline"))
-force_offline = head_r.checkbox(tr(lang, "force_offline"), key="force_offline", help=tr(lang, "force_offline_help"))
-is_live = live_available and not force_offline
-head_r.markdown(
-    f'<span class="lp-pill {"lp-live" if is_live else "lp-off"}">{tr(lang, "mode_live" if is_live else "mode_offline")}</span>',
-    unsafe_allow_html=True,
-)
+if not run:
+    render_hero(lang)
+    with st.container(border=True, key="card_input"):
+        clicked = render_inputs(lang)
+else:
+    render_result_header(lang, run["result"])
+    clicked = False
 
-st.subheader(tr(lang, "step_input"))
-c1, c2 = st.columns([4, 1], vertical_alignment="bottom")
-c1.text_input(tr(lang, "folder_label"), key="folder", help=tr(lang, "folder_help"))
-c2.button(tr(lang, "sample_btn"), key="btn_sample", on_click=_use_sample, use_container_width=True)
-st.caption(tr(lang, "or_upload"))
-uploads = st.file_uploader(tr(lang, "upload_label"), accept_multiple_files=True,
-                           type=["csv", "pdf", "txt", "eml", "zip"], key="uploads")
-
-if st.button(tr(lang, "run_btn"), key="btn_run", type="primary"):
-    run_pipeline(lang, st.session_state["folder"], uploads, force_offline)
+if clicked or st.session_state.pop("autorun", False):
+    run_pipeline(lang, st.session_state["folder"], st.session_state.get("uploads"), force_offline)
+    if st.session_state.get("run"):
+        st.rerun()  # redraw as the results view
 
 if st.session_state.get("run_error"):
     st.error(st.session_state["run_error"])
 if st.session_state.get("run_warn"):
     st.warning(st.session_state["run_warn"])
 
-run = st.session_state.get("run")
 if not run:
-    if not st.session_state.get("run_error"):
-        st.info(tr(lang, "hint_start"))
+    render_how(lang)
 else:
     res = run["result"]
-    st.divider()
-    render_balance(lang, res)
-    render_kpis(lang, res)
-    st.write("")
-    render_actions(lang, run)
-    st.write("")
-    tabs = st.tabs([tr(lang, "tab_ops"), tr(lang, "tab_agent"), tr(lang, "tab_evidence"), tr(lang, "tab_downloads")])
+    render_bento(lang, res)
+    render_alerts(lang, res)
+    n_open = len(_open_issues(res))
+    tabs = st.tabs([f"{tr(lang, 'tab_attention')} · {n_open}", tr(lang, "tab_trace"), tr(lang, "tab_ops"), tr(lang, "tab_downloads")])
     with tabs[0]:
-        render_ops(lang, res)
+        render_actions(lang, run)
     with tabs[1]:
-        render_agent(lang, res)
+        render_feed(lang, res)
     with tabs[2]:
-        render_evidence(lang, res)
+        render_ops(lang, res)
+        with st.container(border=True, key="card_explain"):
+            render_explain(lang, res)
     with tabs[3]:
         render_downloads(lang, run)
+    st.write("")
+    with st.expander(tr(lang, "change_data")):
+        if render_inputs(lang):
+            run_pipeline(lang, st.session_state["folder"], st.session_state.get("uploads"), force_offline)
+            if st.session_state.get("run"):
+                st.rerun()
+
+st.markdown(f'<div class="lp-foot"><span><b>Ledger<i>Proof</i></b> · {esc(tr(lang, "slogan"))}</span>'
+            f'<span>{esc(tr(lang, "footer"))}</span></div>', unsafe_allow_html=True)

@@ -9,7 +9,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-from ._common import best_match, doc_map, transactions
+from ._common import best_match, doc_map, safe_cell, transactions
 
 COLUMNS = ["date", "tx_id", "document", "counterparty", "description", "debit", "credit", "currency", "status"]
 
@@ -31,6 +31,6 @@ def export_accounting_csv(result, path: Path) -> Path:
                               for d in doc_ids if d in docs} - {""})
             debit = f"{t.amount:.2f}" if t.amount > 0 else ""
             credit = f"{-t.amount:.2f}" if t.amount < 0 else ""
-            w.writerow([t.date.isoformat(), t.id, ",".join(doc_ids), ", ".join(vendors) or t.description,
-                        t.description, debit, credit, t.currency, t.status])
+            w.writerow(map(safe_cell, [t.date.isoformat(), t.id, ",".join(doc_ids), ", ".join(vendors) or t.description,
+                        t.description, debit, credit, t.currency, t.status]))
     return path

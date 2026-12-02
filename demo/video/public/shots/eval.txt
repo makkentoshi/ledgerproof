@@ -1,0 +1,10 @@
+LedgerProof eval · november_close · режим offline
+  balance_invariant            PASS (explained, diff 5000.00)
+  tx_status_accuracy           15/15
+  match_precision              100%
+  match_recall                 100% (10/10)
+  expected_issues_found        4/4
+  duplicate_charge_caught      PASS
+  unpaid_or_mismatched_never_matched PASS
+  dirty_input_quarantined      PASS
+  dirty_input_edge_cases       PASS (5 files, 0 crashes)

@@ -1,9 +1,10 @@
 [theme]
+# LedgerProof brand: sky gradient, white cards, ink pills (Figma "LedgerProof — Brand & UI")
 base = "light"
-primaryColor = "#0F766E"
+primaryColor = "#1F7AE0"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F4F6F8"
-textColor = "#1F2933"
+secondaryBackgroundColor = "#F3F6FA"
+textColor = "#0B0F14"
 font = "sans serif"
 
 [server]
