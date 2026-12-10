@@ -13,3 +13,6 @@ site/refs/
 # copyrighted background-music experiments: local only, never commit
 demo/video/public/music/
 demo/out/
+
+# demo video lives on YouTube
+demo/*.mp4

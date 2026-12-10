@@ -1,0 +1,46 @@
+name: LedgerProof CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: tests + eval gate (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.13"]
+    env:
+      # CI never calls Claude: offline mode replays the verified cached traces
+      ANTHROPIC_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Unit, security and UI tests
+        run: python -m pytest -q
+      - name: Eval gate (fails on any precision/recall/invariant/attack regression)
+        run: python -m ledgerproof eval --all | tee eval.txt
+      - name: Close the sample month offline
+        run: python -m ledgerproof run sample_data/november_close --out out/ci_november --offline
+      - name: Upload close artifacts
+        if: matrix.python == '3.13'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ledgerproof-close-november
+          path: |
+            out/ci_november
+            eval.txt
+

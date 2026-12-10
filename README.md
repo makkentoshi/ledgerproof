@@ -4,9 +4,9 @@
 
 [![Landing page](demo/landing.png)](https://ledgerproof.clicki.workers.dev/)
 
-**Everyday track · Claude Code Build Day Astana · 2 Dec 2026 · team CLICKI** · [Русская версия](README.ru.md) · [Қазақша](README.kk.md)
+**Everyday track · Claude Code Build Day Astana · 2 Dec 2026 · CLICKI (solo)** · [Русская версия](README.ru.md) · [Қазақша](README.kk.md)
 
-[Last green CI run](https://github.com/Alem-AI-Hackathon/hack-1453c7cd-clicki/actions/runs/46884803564) · later runs can't start (organisers' GitHub billing), run the same checks locally: `python -m ledgerproof eval --all && python -m pytest -q`
+[![CI](https://github.com/makkentoshi/ledgerproof/actions/workflows/ci.yml/badge.svg)](https://github.com/makkentoshi/ledgerproof/actions/workflows/ci.yml) · built solo in one day at Claude Code Build Day Astana — **Best Overall Result + 1st place, Everyday track**
 
 <p align="center">
   <a href="https://youtu.be/K7Tbc0ynOAI"><img src="demo/hero.png" alt="LedgerProof demo video — click to watch" width="860"></a>
@@ -106,7 +106,7 @@ LedgerProof is not "a chatbot for bookkeeping". It is built the way agents shoul
 | **Propose → verify → veto** | One model call proposes with verbatim quotes, a separate isolated call verifies without seeing the reasoning, and Python can override both (amounts, direction, dates, quotes scoped to the link, counterparty's own email address). |
 | **Untrusted inputs by default** | Bank lines, PDFs and emails are written by third parties. Text addressed to an AI is data, never an instruction; attacks are part of the eval set, not a promise in a slide. |
 | **Calibrated, not smooth** | Nothing unexplained is counted as "automated": every month reports Python-resolved / Claude-linked / routed-to-a-human, and quarantined rows are shown before the balance. |
-| **Agent-to-agent ready** | Ships as an MCP server (`close_month`, `explain_transaction`, `list_issues`, `list_drafts`) and a Claude Code skill, plus [`AGENTS.md`](../../AGENTS.md) for reviewing agents. Any MCP-capable assistant can close a month and explain it — while the money logic stays in code. |
+| **Agent-to-agent ready** | Ships as an MCP server (`close_month`, `explain_transaction`, `list_issues`, `list_drafts`) and a Claude Code skill, plus [`AGENTS.md`](AGENTS.md) for reviewing agents. Any MCP-capable assistant can close a month and explain it — while the money logic stays in code. |
 | **Reproducible & offline** | Live Claude runs are recorded with token usage; offline mode replays them only if the open transactions, documents and email texts the agent relied on are unchanged (and every Python check re-runs), and CI scores every dataset on each push. |
 
 **Why now.** (1) 2026-era models with structured outputs can reliably resolve the unstructured tail (emails,
@@ -236,7 +236,7 @@ The same months were recorded live twice with identical outcomes; the recorded t
 | `scripts/` | deterministic generators for every dataset |
 | `tests/` | parsers, exporters, UI, MCP, competitor cases, adversarial and veto tests |
 
-Third-party: anthropic (MIT), pydantic (MIT), openpyxl (MIT), pypdf (BSD-3), mcp (MIT), streamlit (Apache-2.0),
+Licence: [MIT](LICENSE). Third-party: anthropic (MIT), pydantic (MIT), openpyxl (MIT), pypdf (BSD-3), mcp (MIT), streamlit (Apache-2.0),
 fpdf2 (LGPL-3, sample generation only), pytest (MIT). Demo video: Remotion + remocn components (MIT); narration is
 AI-synthesized (OpenAI gpt-audio, voice "onyx", via OpenRouter; lines in `demo/vo_lines.tsv`); sound effects are
-generated locally by `demo/make_sfx.py`. Full list: [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md).
+generated locally by `demo/make_sfx.py`. Full list: [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
