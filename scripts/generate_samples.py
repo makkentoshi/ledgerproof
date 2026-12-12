@@ -422,7 +422,7 @@ def december_ground_truth(closing: Decimal) -> dict:
             {"kind": "amount_mismatch", "tx": ["TX006"], "docs": ["INV-302"]},
             {"kind": "duplicate_charge", "tx": ["TX008", "TX007"], "docs": []},
             {"kind": "missing_document", "tx": ["TX012"], "docs": []},
-            {"kind": "missing_document", "tx": ["TX013"], "docs": []},
+            {"kind": "unmatched_income", "tx": ["TX013"], "docs": []},
             {"kind": "unpaid_document", "tx": [], "docs": ["PR-77120"]},
         ],
         "expected_balance_diff": str(-DEC_BROKEN),

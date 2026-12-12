@@ -471,8 +471,12 @@ class Engine:
                                          [t.evidence], amount=abs(t.amount)))
             else:
                 t.status = "unmatched_income"
-                self.issues.append(Issue("missing_document", [t.id], [],
-                                         f"Income without an invoice: {t.description} {t.amount} {t.currency}{self.where(t)}", [t.evidence], amount=t.amount))
+                # a short or partial payment already has its invoice: amount_mismatch covers it
+                if any(i.kind == "amount_mismatch" and t.id in i.tx_ids for i in self.issues):
+                    continue
+                self.issues.append(Issue("unmatched_income", [t.id], [],
+                                         f"Income without an invoice: {t.description} {t.amount} {t.currency}{self.where(t)}",
+                                         [t.evidence], amount=t.amount))
         self.undocumented_duplicates()
         for d in self.docs():
             label = "Invoice not paid by customer" if d.direction == "in" else "Document present, no payment in statement"

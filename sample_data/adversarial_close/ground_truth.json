@@ -113,7 +113,7 @@
       "docs": []
     },
     {
-      "kind": "missing_document",
+      "kind": "unmatched_income",
       "tx": [
         "TX007"
       ],

@@ -24,12 +24,14 @@ AGENT_ACCEPTED = "AI-proposed · verifier accepted — needs your sign-off"
 AGENT_REJECTED = "AI-proposed · verifier rejected"
 
 # Issue kinds that a human must act on, in the order they are shown.
-HUMAN_KINDS = ["verifier_rejected", "amount_mismatch", "missing_document", "unpaid_document", "quarantine",
+HUMAN_KINDS = ["verifier_rejected", "amount_mismatch", "missing_document", "unmatched_income", "unpaid_document",
+               "quarantine",
                "duplicate_charge", "duplicate_document", "partial_payment"]
 HUMAN_KIND_LABELS = {
     "verifier_rejected": "Verifier rejected",
     "amount_mismatch": "Amount mismatch",
     "missing_document": "Missing document",
+    "unmatched_income": "Income without invoice",
     "unpaid_document": "Unpaid document",
     "quarantine": "Quarantined row",
     "duplicate_charge": "Duplicate charge",

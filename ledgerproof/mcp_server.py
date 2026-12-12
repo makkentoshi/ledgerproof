@@ -96,7 +96,8 @@ def explain_transaction(tx_id: str) -> dict:
 
 @mcp.tool()
 def list_issues(kind: str = "") -> list[dict]:
-    """List problems found in the last close (duplicate_charge, missing_document, unpaid_document,
+    """List problems found in the last close (duplicate_charge, missing_document, unmatched_income,
+    unpaid_document,
     quarantine, amount_mismatch). Filter by `kind` or leave empty for all."""
     r = _require()
     return [{"kind": i.kind, "tx": i.tx_ids, "docs": i.doc_ids, "amount": str(i.amount), "message": i.message,

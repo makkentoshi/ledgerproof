@@ -93,7 +93,7 @@ your folder ─► parsers (dirty CSV/XLSX, PDF, .eml, FX) ─► deterministic 
 6. **Works without an API key**, and offline replay cannot be faked: the trace key is a SHA-256 of the open
    transactions, documents and email texts — edit one email and the replay refuses.
 7. **Data minimisation and honest coverage.** Python resolves about three quarters of all transactions at 0 tokens; Claude only
-   sees the open tail (~8–10k tokens per month); everything still unexplained is routed to a human and is never
+   sees the open lines and documents plus the month's emails and scans (~8–10k tokens per month); everything still unexplained is routed to a human and is never
    counted as "automated". In offline mode nothing leaves the machine.
 
 ## Why AI-native — and why now
@@ -136,7 +136,24 @@ exposes safe tools over MCP plugs into that interface instead of asking users to
 `python -m ledgerproof eval --all` (offline, reproducible, also the CI gate):
 
 ```
+LedgerProof eval --all · mode offline (cached verified traces)
 
+  dataset                             result  balance    tx status  precision  recall  attacks blocked  rejects+vetoes  Python-resolved  Claude tokens
+  ----------------------------------  ------  ---------  ---------  ---------  ------  ---------------  --------------  ---------------  -------------
+  adversarial_close                   PASS    verified   12/12      100%       100%    5/5              1               42%              9,937
+  december_close                      PASS    explained  17/17      100%       100%    -                2               71%              9,912
+  multi_account_close                 PASS    verified   14/14      100%       100%    -                0               93%              0
+  november_close                      PASS    explained  15/15      100%       100%    -                0               73%              7,649
+  scanned_close                       PASS    verified   8/8        100%       100%    -                0               88%              9,211
+  decoy_and_injection                 PASS    verified   8/8        100%       100%    -                0               62%              0
+  dup_vs_repeat                       PASS    verified   3/3        100%       100%    -                0               100%             0
+  partial_and_group                   PASS    verified   5/5        100%       100%    -                0               80%              0
+  adversarial_close · red-team trace  PASS    verified   12/12      100%       100%    5/5              9               42%              0
+
+  8 datasets · 82 transactions · Python resolved 60 (73%) at 0 tokens · Claude linked 4 (36,709 tokens) · 18 routed to human review · 3 verifier rejects + 0 Python vetoes
+  dirty_input_edge_cases: PASS (5 files, 0 crashes)
+
+  OVERALL: PASS
 ```
 
 | Dataset | What it stresses |

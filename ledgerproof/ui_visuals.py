@@ -40,6 +40,7 @@ _P = {
 ISSUE_STYLE = {
     "duplicate_charge": ("duplicate", "#DC2626", "#FEE2E2"),
     "missing_document": ("missing", "#B45309", "#FEF3C7"),
+    "unmatched_income": ("missing", "#0F766E", "#CCFBF1"),
     "unpaid_document": ("unpaid", "#1F7AE0", "#DBEAFE"),
     "quarantine": ("quarantine", "#DC2626", "#FEE2E2"),
 }

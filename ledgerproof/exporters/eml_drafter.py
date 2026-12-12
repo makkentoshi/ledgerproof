@@ -56,6 +56,9 @@ def export_drafts(result: CloseResult, folder: Path, sender: str | None = None) 
     txs = {t.id: t for t in transactions(result)}
     out: list[Path] = []
 
+    partial = {tid for i in result.issues
+               if i.kind == "amount_mismatch" and i.message.startswith("Partial payment") for tid in i.tx_ids}
+
     for iss in result.issues:
         if iss.kind == "duplicate_charge":
             lines = []
@@ -79,7 +82,7 @@ def export_drafts(result: CloseResult, folder: Path, sender: str | None = None) 
             out.append(_write(folder, f"dispute_duplicate_{key}.eml",
                               _msg(sender, "support@bank.example.kz",
                                    f"Dispute: duplicate charge / Претензия ({', '.join(iss.tx_ids)})", body)))
-        elif iss.kind == "missing_document":
+        elif iss.kind == "missing_document" and not partial.intersection(iss.tx_ids):
             lines = []
             for tid in iss.tx_ids:
                 t = txs.get(tid)
@@ -103,6 +106,9 @@ def export_drafts(result: CloseResult, folder: Path, sender: str | None = None) 
     st = result.inputs.statement
     state = {"verified": "reconciles, diff 0.00", "explained": "gap explained by quarantined rows — review needed",
              "not_checkable": "not checkable (no balances in statement)", "fail": "DOES NOT reconcile"}
+    income = [txs[tid] for i in result.issues if i.kind == "unmatched_income" for tid in i.tx_ids if tid in txs]
+    income_lines = "".join(f"- {t.id}: {t.date.isoformat()}, {money(t.amount)} {t.currency}, {t.description}\n"
+                           for t in income)
     body = ("Hello,\n\nMonth-end close summary (LedgerProof):\n\n"
             f"Mode: {'LIVE' if result.mode == 'live' else 'OFFLINE / CACHED TRACE'}\n"
             f"Balance: {state.get(result.balance_state, result.balance_state)} (difference {result.balance_diff:.2f})\n"
@@ -110,8 +116,12 @@ def export_drafts(result: CloseResult, folder: Path, sender: str | None = None) 
             + "".join(f"- {STATUS_RU[s]}: {n}\n" for s, n in c.items())
             + f"Issues: {len(result.issues)}; quarantined inputs: {len(result.inputs.quarantine)}\n"
             + (f"Statement: {st.file}\n" if st else "")
+            + (("\nIncoming payments without an invoice (issue an invoice/act, or confirm what each one is):\n"
+                + income_lines) if income else "")
             + "\nDetails are in monthly_close.xlsx and report.html (no attachments).\n\nBest regards,\n" + biz + "\n"
-            + "\n--- Русский ---\nИтоги закрытия месяца — в monthly_close.xlsx и report.html.\n")
+            + "\n--- Русский ---\nИтоги закрытия месяца — в monthly_close.xlsx и report.html.\n"
+            + (("\nПоступления без счёта (выставите счёт/акт или уточните, что это за платёж):\n" + income_lines)
+               if income else ""))
     out.append(_write(folder, "summary_for_accountant.eml",
                       _msg(sender, "accountant@example.kz", "Month-end close summary / Закрытие месяца", body)))
     return out

@@ -647,8 +647,8 @@ def _issue(kind: str, label: str, msg: str, ev_html: str, who: str = "", amount:
 def render_actions(lang: str, run: dict) -> None:
     result = run["result"]
     txs = {t.id: t for t in _all_txs(result)}
-    order = {"duplicate_charge": 0, "missing_document": 1, "unpaid_document": 2, "quarantine": 3}
-    issues = sorted(_open_issues(result), key=lambda i: order.get(i.kind, 4))
+    order = {"duplicate_charge": 0, "missing_document": 1, "unmatched_income": 2, "unpaid_document": 3, "quarantine": 4}
+    issues = sorted(_open_issues(result), key=lambda i: order.get(i.kind, 5))
     st.markdown(f'<div class="lp-h2">{esc(tr(lang, "todo_title"))}</div>', unsafe_allow_html=True)
     for n, i in enumerate(issues):
         t = txs.get(i.tx_ids[0]) if i.tx_ids else None
@@ -669,6 +669,9 @@ def render_actions(lang: str, run: dict) -> None:
                 _issue(i.kind, tr(lang, "kpi_missing"), tr(lang, "todo_missing", desc=t.description,
                                                            amount=money(abs(t.amount)), cur=cur, date=f"{t.date:%d.%m}"), ev,
                        t.description, money(t.amount), cur)
+            elif i.kind == "unmatched_income" and t:
+                _issue(i.kind, tr(lang, "st_unmatched_income"), tr(lang, "todo_income", desc=t.description,
+                       amount=money(t.amount), cur=cur, date=f"{t.date:%d.%m}"), ev, t.description, money(t.amount), cur)
             elif i.kind == "unpaid_document":
                 dcur = next((d.currency for d in result.inputs.documents if d.id in i.doc_ids), "")
                 vendor = next((getattr(d, "vendor", "") or getattr(d, "counterparty", "") for d in result.inputs.documents

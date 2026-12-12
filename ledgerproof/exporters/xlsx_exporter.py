@@ -177,6 +177,11 @@ def export_xlsx(result: CloseResult, path: Path) -> Path:
         if t.status == "missing_document":
             append_safe(ws, ["Transaction without document", t.id, t.date, t.description,
                        dec2(t.amount), t.currency, t.note])
+    income = {tid for i in result.issues if i.kind == "unmatched_income" for tid in i.tx_ids}
+    for t in txs:
+        if t.id in income:
+            append_safe(ws, ["Income without invoice", t.id, t.date, t.description,
+                             dec2(t.amount), t.currency, "issue an invoice/act or confirm what it is"])
     for i in result.issues:
         if i.kind == "unpaid_document":
             for did in i.doc_ids or [""]:

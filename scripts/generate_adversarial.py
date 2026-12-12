@@ -146,7 +146,7 @@ def ground_truth(closing: Decimal) -> dict:
                    {"kind": "missing_document", "tx": ["TX004"], "docs": []},
                    {"kind": "missing_document", "tx": ["TX005"], "docs": []},
                    {"kind": "missing_document", "tx": ["TX006"], "docs": []},
-                   {"kind": "missing_document", "tx": ["TX007"], "docs": []},
+                   {"kind": "unmatched_income", "tx": ["TX007"], "docs": []},
                    {"kind": "missing_document", "tx": ["TX012"], "docs": []},
                    {"kind": "unpaid_document", "tx": [], "docs": ["INV-903"]},
                    {"kind": "unpaid_document", "tx": [], "docs": ["INV-904"]},
