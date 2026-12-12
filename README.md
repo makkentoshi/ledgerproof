@@ -93,7 +93,7 @@ your folder ─► parsers (dirty CSV/XLSX, PDF, .eml, FX) ─► deterministic 
 6. **Works without an API key**, and offline replay cannot be faked: the trace key is a SHA-256 of the open
    transactions, documents and email texts — edit one email and the replay refuses.
 7. **Data minimisation and honest coverage.** Python resolves about three quarters of all transactions at 0 tokens; Claude only
-   sees the open lines and documents plus the month's emails and scans (~8–10k tokens per month); everything still unexplained is routed to a human and is never
+   sees the open lines and documents plus the month's emails, with personal data masked (~8–10k tokens per month); everything still unexplained is routed to a human and is never
    counted as "automated". In offline mode nothing leaves the machine.
 
 ## Why AI-native — and why now
@@ -174,6 +174,14 @@ LedgerProof eval --all · mode offline (cached verified traces)
   display name) belongs to the document's counterparty and the new amount is lower; otherwise it becomes an issue for the human (`tests/test_engine_guards.py`).
 - **Anti-over-reliance UI.** Every verdict is shown next to the raw source lines (CSV row, PDF text, email snippet);
   rejects and quarantined rows are listed first, not buried.
+- **Personal data is masked locally.** With an API key, names, IIN/BIN, accounts, cards, phones and personal mailboxes
+  are replaced with tokens before a request leaves the machine and restored in the answer (`ledgerproof/privacy.py`).
+  Python still checks quotes and senders against the originals. If a known value is still readable, nothing is sent.
+  Scans are pictures and cannot be masked, so they stay local unless you pass `--send-scans`.
+  *Limits:* names are found by rules, and a rare one can slip through. Run `python -m ledgerproof preview <folder>` to
+  read the masked request without sending it, and list missed words in `<folder>/private_names.txt`. Dates, amounts and
+  company names are sent: this is pseudonymisation, not anonymisation. Over MCP, the assistant you connect sees the
+  results of `close_month` unmasked.
 - **Isolation.** The verifier sees only the proposed link, the Python amount check and raw snippets — never the
   proposer's chain of reasoning, so it can't be anchored by it.
 

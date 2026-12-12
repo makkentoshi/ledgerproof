@@ -270,6 +270,7 @@ def record_ocr(month: Path) -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     os.environ["LEDGERPROOF_OCR_RECORD"] = "1"
+    os.environ["LEDGERPROOF_SEND_SCANS"] = "1"   # synthetic scans
     os.environ.pop("LEDGERPROOF_OFFLINE", None)
     docs, q = parse_documents(month / "invoices")
     for d in docs:

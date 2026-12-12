@@ -1,4 +1,4 @@
-"""python -m ledgerproof run <folder> [--out DIR] [--offline] [--record]
+"""python -m ledgerproof run <folder> [--out DIR] [--offline] [--send-scans] [--record]
 python -m ledgerproof eval [<folder> | --all] [--live]"""
 
 from __future__ import annotations
@@ -14,26 +14,32 @@ from .engine import build_result, run_deterministic
 from .exporters import export_all
 from .models import CloseResult
 from .parsers.loader import load_inputs
+from .privacy import NAMES_FILE
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SAMPLE = ROOT / "sample_data" / "november_close"
 
 
 def close_month(folder: Path, offline: bool = False, record: bool = False, quiet: bool = False,
-                trace: Path | None = None) -> CloseResult:
+                trace: Path | None = None, send_scans: bool = False) -> CloseResult:
+    """send_scans: allow unmasked pictures of scanned documents to go to Claude vision (text is always masked)."""
     import os
-    prev = os.environ.get("LEDGERPROOF_OFFLINE")
+    prev = {k: os.environ.get(k) for k in ("LEDGERPROOF_OFFLINE", "LEDGERPROOF_SEND_SCANS")}
     if offline:   # OCR of scans must not call the API either: cache hit or honest quarantine
         os.environ["LEDGERPROOF_OFFLINE"] = "1"
+    if send_scans:
+        os.environ["LEDGERPROOF_SEND_SCANS"] = "1"
     try:
         inputs = load_inputs(folder)
     finally:   # long-lived UI/MCP processes: one offline run must not make later live runs offline
-        if prev is None:
-            os.environ.pop("LEDGERPROOF_OFFLINE", None)
-        else:
-            os.environ["LEDGERPROOF_OFFLINE"] = prev
+        for k, v in prev.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
     e = run_deterministic(inputs)
-    stage = ClaudeStage(e, Path(trace) if trace else folder / "cached_trace.json", force_offline=offline, record=record)
+    stage = ClaudeStage(e, Path(trace) if trace else folder / "cached_trace.json", force_offline=offline, record=record,
+                        names_file=folder / NAMES_FILE)
     stage.outcome = stage.run()
     result = build_result(e, "offline" if stage.offline else "live")
     result.usage = usage_of(result, stage)
@@ -77,6 +83,21 @@ def _add_ocr_tokens(result: CloseResult, folder: Path) -> None:
         pass
 
 
+def cmd_preview(a) -> int:
+    """Print the masked data Claude would receive first. No network call, scans are not transcribed."""
+    import os
+    folder = Path(a.folder)
+    if not folder.is_dir():
+        print(f"Folder not found: {folder}", file=sys.stderr)
+        return 2
+    os.environ["LEDGERPROOF_OFFLINE"] = "1"
+    stage = ClaudeStage(run_deterministic(load_inputs(folder)), None, force_offline=True, names_file=folder / NAMES_FILE)
+    print(stage.preview())
+    hidden = ", ".join(f"{n} {k}" for k, n in sorted(stage.masker.stats.items())) or "nothing"
+    print(f"\nNothing was sent. Hidden: {hidden}. A name is still readable? Add it to {folder / NAMES_FILE}", file=sys.stderr)
+    return 0
+
+
 def cmd_run(a) -> int:
     folder = Path(a.folder)
     if not folder.is_dir():
@@ -88,7 +109,8 @@ def cmd_run(a) -> int:
         return 2
     mode = "OFFLINE / CACHED TRACE" if (a.offline or not has_credentials()) else "LIVE (Claude)"
     print(f"LedgerProof · mode: {mode}\n")
-    result = close_month(folder, a.offline, a.record, trace=Path(folder, a.trace) if a.trace else None)
+    result = close_month(folder, a.offline, a.record, trace=Path(folder, a.trace) if a.trace else None,
+                         send_scans=a.send_scans)
     paths = export_all(result, out)
     label = {"verified": "VERIFIED", "explained": "GAP EXPLAINED BY QUARANTINED ROWS — human review needed",
              "not_checkable": "NOT CHECKABLE (statement has no opening/closing balance)", "fail": "FAIL"}[result.balance_state]
@@ -101,6 +123,8 @@ def cmd_run(a) -> int:
     u = result.usage
     if u.get("agent_stage") == "offline-no-trace":
         print("Agent stage: OFFLINE — NO MATCHING TRACE for these inputs; open items left for human review")
+    if u.get("agent_stage") == "privacy-stop":
+        print("Agent stage: STOPPED — a request could not be masked; nothing further was sent")
     if not u["total_txs"]:
         print("No transactions could be read from the statement — see the quarantine list; nothing was reconciled.")
     print(f"Python resolved {u['deterministic_txs']}/{u['total_txs']} transactions at 0 tokens "
@@ -274,14 +298,18 @@ def main(argv=None) -> int:
     r.add_argument("folder", nargs="?", default=str(DEFAULT_SAMPLE))
     r.add_argument("--out")
     r.add_argument("--offline", action="store_true", help="never call Claude; replay cached trace")
+    r.add_argument("--send-scans", action="store_true",
+                   help="allow sending scanned pictures to Claude for OCR; pictures cannot be masked (text always is)")
     r.add_argument("--record", action="store_true", help="live mode: save the verified trace for offline replay")
     r.add_argument("--trace", help="replay another trace file in the folder, e.g. redteam_trace.json")
+    pv = sub.add_parser("preview", help="print the masked data Claude would receive, without sending anything")
+    pv.add_argument("folder", nargs="?", default=str(DEFAULT_SAMPLE))
     ev = sub.add_parser("eval", help="score against ground_truth.json")
     ev.add_argument("folder", nargs="?")
     ev.add_argument("--all", action="store_true", help="every month in sample_data/ plus sample_data/cases/, one table")
     ev.add_argument("--live", action="store_true", help="call Claude instead of replaying the cached trace (costs tokens)")
     a = ap.parse_args(argv)
-    return cmd_run(a) if a.cmd == "run" else cmd_eval(a)
+    return {"run": cmd_run, "preview": cmd_preview, "eval": cmd_eval}[a.cmd](a)
 
 
 if __name__ == "__main__":

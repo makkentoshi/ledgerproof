@@ -36,17 +36,18 @@ def _require() -> CloseResult:
 
 
 @mcp.tool()
-def close_month(folder: str = "", offline: bool = False) -> dict:
+def close_month(folder: str = "", offline: bool = False, send_scans: bool = False) -> dict:
     """Close a month: reconcile the bank statement in `folder` (a *.csv/*.xlsx statement, invoices/, emails/,
     optional fx_rates.csv) against invoices, receipts and supplier emails. Empty folder = bundled November sample.
     Returns the balance state, counts, issues and paths to the generated XLSX/CSV/drafts/HTML.
-    Set offline=True to never call Claude (replays the cached verified trace if one exists)."""
+    Set offline=True to never call Claude (replays the cached verified trace if one exists).
+    send_scans=True lets unmasked pictures of scans go to Claude vision: only when the user explicitly asks."""
     src = Path(folder).expanduser() if folder else DEFAULT_SAMPLE
     if not src.is_dir():
         return {"error": f"Folder not found: {src}"}
     load_dotenv()
     with contextlib.redirect_stdout(sys.stderr):   # stdout is the MCP channel
-        result = _run(src, offline)
+        result = _run(src, offline, send_scans)
         out = ROOT / "out" / f"mcp_{datetime.now():%Y%m%d_%H%M%S}"
         paths = export_all(result, out)
     _last.update(result=result, out=out, folder=src)
@@ -70,8 +71,8 @@ def close_month(folder: str = "", offline: bool = False) -> dict:
     }
 
 
-def _run(src: Path, offline: bool) -> CloseResult:
-    return _close_month_engine(src, offline=offline, quiet=True)
+def _run(src: Path, offline: bool, send_scans: bool = False) -> CloseResult:
+    return _close_month_engine(src, offline=offline, quiet=True, send_scans=send_scans)
 
 
 @mcp.tool()

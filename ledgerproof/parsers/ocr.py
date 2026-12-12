@@ -2,7 +2,8 @@
 
 Chain for one file (a photo, a scan, or a PDF without a text layer):
   1. offline cache  ``<month>/ocr_cache.json`` keyed by SHA-256 of the file bytes (one changed byte -> miss);
-  2. Claude vision  (live only: credentials present and ``LEDGERPROOF_OFFLINE`` not set);
+  2. Claude vision  (live only: credentials present, ``LEDGERPROOF_OFFLINE`` not set, and the user allowed sending
+     pictures: ``--send-scans`` / ``LEDGERPROOF_SEND_SCANS=1``. A picture cannot be masked, so the default is no);
   3. tesseract      (optional: ``pytesseract`` + a ``tesseract`` binary; text goes to the normal text parser);
   4. quarantine     with an honest reason.
 
@@ -37,6 +38,8 @@ MAX_EDGE = 2000                     # px, long edge sent to the model
 LOCATOR_CLAUDE = "page 1 (OCR: Claude vision)"
 LOCATOR_TESSERACT = "page 1 (OCR: tesseract)"
 NO_OCR_REASON = "scanned document: no OCR available offline (set ANTHROPIC_API_KEY)"
+NOT_SENT_REASON = ("scanned document: not sent to Claude, a picture cannot be masked "
+                   "(allow with --send-scans, or add the document as a text PDF)")
 
 
 class VerbatimLines(BaseModel):
@@ -68,8 +71,16 @@ USER_PROMPT = "Transcribe this document into the schema. Copy the vendor, number
 
 
 # ---------------------------------------------------------------- environment / cache
+def _flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes")
+
+
 def _live_allowed() -> bool:
-    if os.environ.get("LEDGERPROOF_OFFLINE", "").strip().lower() in ("1", "true", "yes"):
+    return _live_possible() and _flag("LEDGERPROOF_SEND_SCANS")
+
+
+def _live_possible() -> bool:
+    if _flag("LEDGERPROOF_OFFLINE"):
         return False
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
@@ -320,7 +331,7 @@ def extract_document(path: Path, rel: str | None = None, cache_path: Path | None
             return QuarantineItem(rel, LOCATOR_CLAUDE, "scanned document: OCR model declined to transcribe")
         reason = f"scanned document: OCR call failed ({meta['error']})"
     else:
-        reason = NO_OCR_REASON
+        reason = NOT_SENT_REASON if _live_possible() else NO_OCR_REASON
     text = _tesseract_text(path)
     if text and text.strip():
         return text, LOCATOR_TESSERACT

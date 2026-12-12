@@ -365,7 +365,8 @@ def run_pipeline(lang: str, folder_text: str, uploads, force_offline: bool) -> N
                 status.update(label=tr(lang, err), state="error")
                 return
             st.write(tr(lang, "st_process"))
-            result = close_month(folder, offline=force_offline, quiet=True)
+            result = close_month(folder, offline=force_offline, quiet=True,
+                                 send_scans=bool(st.session_state.get("send_scans", False)))
             if result.inputs.statement is None:
                 st.session_state["run_error"] = tr(lang, "err_no_csv")
                 status.update(label=tr(lang, "err_no_csv"), state="error")
@@ -483,6 +484,8 @@ def render_nav(lang: str, is_live: bool) -> None:
     _, a, b = st.columns([3.2, 1.1, 1.3], vertical_alignment="center")
     a.radio("Language", list(LANGS), format_func=LANGS.get, key="lang", horizontal=True, label_visibility="collapsed")
     b.checkbox(tr(lang, "force_offline"), key="force_offline", help=tr(lang, "force_offline_help"))
+    if has_credentials() and not st.session_state.get("force_offline", False):
+        b.checkbox(tr(lang, "send_scans"), key="send_scans", help=tr(lang, "send_scans_help"))
 
 
 def render_inputs(lang: str) -> bool:
