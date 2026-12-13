@@ -8,6 +8,7 @@ import re
 from decimal import Decimal
 
 from ..models import Inputs, QuarantineItem, Statement
+from .bank_1c import is_1c_file
 from .bank_csv import parse_statement
 from .emails import parse_emails
 from .fx import load_fx_rates
@@ -16,6 +17,29 @@ from .invoices import parse_documents
 
 _BANKS = ["Kaspi", "Halyk", "Freedom", "Jusan", "Forte", "BCC", "CenterCredit", "Bereke", "Eurasian", "Home Credit",
           "RBK", "Altyn", "Shinhan", "Payoneer", "Wise", "Revolut", "Stripe"]
+
+
+def is_statement_file(p: Path) -> bool:
+    """A bank statement in the month folder: .csv / .xlsx, or a .txt that starts with the 1C exchange marker."""
+    if not p.is_file() or p.name.startswith("~$"):
+        return False
+    ext = p.suffix.lower()
+    return (ext == ".csv" and p.name.lower() != "fx_rates.csv") or ext in (".xlsx", ".xlsm") or (ext == ".txt" and is_1c_file(p))
+
+
+def _drop_repeated(statements: list[Statement]) -> tuple[list[Statement], list[QuarantineItem]]:
+    """The same account exported twice (say, Excel and 1C) must not be counted as two accounts."""
+    kept: dict[tuple, Statement] = {}
+    out, q = [], []
+    for st in statements:
+        key = (st.account_currency, st.opening_balance, st.closing_balance, tuple(sorted((t.date, t.amount) for t in st.transactions)))
+        if len(st.transactions) >= 3 and key in kept:
+            q.append(QuarantineItem(st.file, "file", f"same statement as {kept[key].file} (equal dates, amounts and balances) "
+                                                     "— counted once"))
+            continue
+        kept[key] = st
+        out.append(st)
+    return out, q
 
 
 def _bank_of(st: Statement) -> str:
@@ -63,11 +87,9 @@ def load_inputs(folder: Path, business_name: str | None = None) -> Inputs:
 
     statements: list[Statement] = []
     try:
-        cands = sorted(p for p in folder.iterdir() if p.is_file() and not p.name.startswith("~$")
-                       and ((p.suffix.lower() == ".csv" and p.name.lower() != "fx_rates.csv")
-                            or p.suffix.lower() in (".xlsx", ".xlsm")))
+        cands = sorted(p for p in folder.iterdir() if is_statement_file(p))
         if not cands:
-            quarantine.append(QuarantineItem(str(folder.name), "folder", "no bank statement (.csv/.xlsx) found"))
+            quarantine.append(QuarantineItem(str(folder.name), "folder", "no bank statement (.csv/.xlsx/1C .txt) found"))
         for p in cands:
             try:
                 st, q = parse_statement(p)
@@ -82,6 +104,8 @@ def load_inputs(folder: Path, business_name: str | None = None) -> Inputs:
         for st in [st for st in statements if not st.transactions]:
             quarantine.append(QuarantineItem(st.file, "file", "no transactions found — not used as a bank statement"))
         statements = [st for st in statements if st.transactions]
+    statements, repeated = _drop_repeated(statements)
+    quarantine += repeated
     statement = combine_statements(statements)
     try:
         documents, q = parse_documents(folder / "invoices", business_name)

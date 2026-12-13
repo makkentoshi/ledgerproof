@@ -6,7 +6,7 @@ description: Close a month for a sole proprietor / small studio with LedgerProof
 # Close month with LedgerProof
 
 ## When to use
-The user has a folder with a bank statement (`*.csv`), `invoices/` (PDF/TXT) and `emails/` (`.eml`), and wants the month reconciled.
+The user has a folder with a bank statement (`*.csv`, `*.xlsx` or a 1C exchange `*.txt`), `invoices/` (PDF/TXT) and `emails/` (`.eml`), and wants the month reconciled.
 
 ## How it works
 1. Run `python -m ledgerproof run <folder> --out out/<month>` from the LedgerProof repo (add `--offline` if there is no API key).

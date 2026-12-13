@@ -37,7 +37,7 @@ def _require() -> CloseResult:
 
 @mcp.tool()
 def close_month(folder: str = "", offline: bool = False, send_scans: bool = False) -> dict:
-    """Close a month: reconcile the bank statement in `folder` (a *.csv/*.xlsx statement, invoices/, emails/,
+    """Close a month: reconcile the bank statement in `folder` (a *.csv/*.xlsx statement or a 1C exchange *.txt, invoices/, emails/,
     optional fx_rates.csv) against invoices, receipts and supplier emails. Empty folder = bundled November sample.
     Returns the balance state, counts, issues and paths to the generated XLSX/CSV/drafts/HTML.
     Set offline=True to never call Claude (replays the cached verified trace if one exists).

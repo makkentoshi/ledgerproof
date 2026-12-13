@@ -23,7 +23,7 @@
 | of transactions resolved by Python at **0 tokens** | prompt-injection & forged-discount **attacks blocked** | precision **and** recall on 8 eval sets | Claude tokens per month, only for the unresolved tail |
 
 LedgerProof is a **local month-end close agent** for sole proprietors, freelancers and micro-studios. Drop the files
-you already have into one folder — a messy bank statement export (CSV/XLSX), PDF invoices and receipts, supplier
+you already have into one folder — a messy bank statement export (CSV/XLSX, or the 1C exchange `.txt`), PDF invoices and receipts, supplier
 emails (`.eml`) — and one command reconciles the month, flags duplicate charges and missing documents, proves the
 balance to `0.00`, and writes the files you actually send: an Excel close with live formulas, an accounting import
 CSV, unsent dispute / document-request email drafts, and an HTML report.
@@ -65,7 +65,7 @@ Without `ANTHROPIC_API_KEY` everything runs offline and replays a verified Claud
 ## How it works
 
 ```
-your folder ─► parsers (dirty CSV/XLSX, PDF, .eml, FX) ─► deterministic engine (Decimal only)
+your folder ─► parsers (dirty CSV/XLSX/1C, PDF, .eml, FX) ─► deterministic engine (Decimal only)
                      └─ bad rows/files → quarantine          exact · FX with bank spread · split payments
                                                              discount agreed by email · duplicates · taxes
                                                                          │ only the unresolved tail
@@ -127,6 +127,10 @@ exposes safe tools over MCP plugs into that interface instead of asking users to
   receipts and sometimes alter prices or invent a "Tax" line so the items add up — so a sum-equals-total check proves
   nothing. LedgerProof never trusts the model's arithmetic: the amount must come from the printed total line and then
   match a bank line exactly, or it goes to a human.
+- **1C exchange files** (`1CClientBankExchange`, the "export for 1C" of Kazakhstani banks) are read in both the
+  Kazakhstani 2.00 dialect and the original standard. Direction is never guessed, the bank's own turnover totals are
+  compared with the documents, and an unclear document goes to quarantine. One account per file. Tested on synthetic
+  files and the structure of one public sample, not yet on real Kaspi or Halyk exports.
 - **Several bank statements in one folder** (e.g. Kaspi CSV + Halyk XLSX + a USD card account) close together: the
   balance invariant holds per account, a transfer between own accounts is matched on both sides as internal, each
   account keeps its own currency, and a document can settle only one payment. See `sample_data/multi_account_close`.
@@ -218,7 +222,7 @@ The same months were recorded live twice with identical outcomes; the recorded t
 | | Rillet / Basis | Xero JAX / QuickBooks Intuit Assist | Digits / Pilot | **LedgerProof** |
 |---|---|---|---|---|
 | Target | US mid-market / CPA firms | SMBs in US/UK/AU/NZ | US startups/SMBs | sole proprietors & micro-studios in markets without open banking |
-| Bank data | feeds / ERP | bank feeds | feeds, GL replacement | **files you already have** (CSV/XLSX, PDF, .eml) |
+| Bank data | feeds / ERP | bank feeds | feeds, GL replacement | **files you already have** (CSV/XLSX/1C, PDF, .eml) |
 | Where data lives | cloud | cloud | cloud | **local** |
 | Proof per line | — | — | partial | **evidence + isolated verifier + Python veto** |
 
@@ -253,7 +257,7 @@ The same months were recorded live twice with identical outcomes; the recorded t
 |---|---|
 | `ledgerproof/engine.py` | deterministic matching, adjustments guard, balance invariant |
 | `ledgerproof/agent.py` | proposer, isolated verifier, Python veto, offline replay, token accounting |
-| `ledgerproof/parsers/` | dirty CSV/XLSX statements, PDF/TXT documents, `.eml`, FX rates |
+| `ledgerproof/parsers/` | dirty CSV/XLSX statements, 1C exchange files (`bank_1c.py`), PDF/TXT documents, `.eml`, FX rates |
 | `ledgerproof/exporters/` | XLSX with live formulas, accounting CSV, `.eml` drafts, HTML report |
 | `ledgerproof/cli.py` | `run`, `eval`, `eval --all` |
 | `ledgerproof/mcp_server.py` | MCP tools for Claude Code / Desktop |

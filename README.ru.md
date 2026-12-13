@@ -56,7 +56,8 @@ python -m ledgerproof eval              # оценка на эталоне
 python -m pytest -q                     # тесты
 ```
 
-Свою папку: `python -m ledgerproof run path/to/folder --out path/to/result`. В папке: выписка `*.csv`,
+Свою папку: `python -m ledgerproof run path/to/folder --out path/to/result`. В папке: выписка `*.csv`, `*.xlsx`
+или `.txt` для 1С (`1CClientBankExchange`, один счёт в файле),
 `invoices/` (PDF/TXT), `emails/` (`.eml`), опционально `fx_rates.csv` (`date;currency;rate`).
 
 **Ключ API не обязателен.** Без него всё работает офлайн. Для живого режима скопируйте `.env.example`

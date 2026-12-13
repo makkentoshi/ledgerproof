@@ -101,7 +101,7 @@ def cur_chip(code: str) -> str:
 
 def src_icon(file: str, locator: str = "") -> str:
     f = str(file).lower().replace("\\", "/")
-    if f.endswith((".csv", ".xlsx")):
+    if f.endswith((".csv", ".xlsx", ".xlsm")) or (f.endswith(".txt") and "/" not in f):
         return icon("bank", 14)
     if f.endswith(".eml") or "emails/" in f:
         return icon("email", 14)

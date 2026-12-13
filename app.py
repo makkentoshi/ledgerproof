@@ -21,6 +21,8 @@ if str(ROOT) not in sys.path:
 from ledgerproof.agent import has_credentials  # noqa: E402
 from ledgerproof.cli import close_month, load_dotenv  # noqa: E402
 from ledgerproof.exporters import export_all  # noqa: E402
+from ledgerproof.parsers.bank_1c import is_1c_bytes  # noqa: E402
+from ledgerproof.parsers.loader import is_statement_file  # noqa: E402
 from ledgerproof.ui_i18n import DEFAULT_LANG, LANGS, tr  # noqa: E402
 from ledgerproof.ui_visuals import ISSUE_STYLE, avatar, cur_chip, icon, is_ocr, src_icon, tile  # noqa: E402
 
@@ -285,7 +287,7 @@ def _classify_into(src_name: str, data: bytes, root: Path, seen: dict) -> None:
     base = Path(src_name).name
     if not base or base.startswith(".") or "__MACOSX" in src_name:
         return
-    if low.endswith((".csv", ".xlsx", ".xlsm")):
+    if low.endswith((".csv", ".xlsx", ".xlsm")) or (low.endswith(".txt") and is_1c_bytes(data)):
         if base.lower().startswith("fx_rates"):
             (root / "fx_rates.csv").write_bytes(data)
         else:   # every statement keeps its own name: several accounts close together
@@ -330,8 +332,7 @@ def validate_folder(folder: Path) -> str | None:
     """Return an i18n error key, or None if the folder looks usable."""
     if not folder.is_dir():
         return "err_no_folder"
-    if not any(p.is_file() and p.suffix.lower() in (".csv", ".xlsx", ".xlsm") and p.name.lower() != "fx_rates.csv"
-               and not p.name.startswith("~$") for p in folder.iterdir()):
+    if not any(is_statement_file(p) for p in folder.iterdir()):
         return "err_no_csv"
     return None
 
@@ -415,7 +416,7 @@ def _clip(text, n: int) -> str:
 
 def _src_kind(lang: str, file: str) -> str:
     f = str(file).lower().replace("\\", "/")
-    if f.endswith((".csv", ".xlsx")):
+    if f.endswith((".csv", ".xlsx", ".xlsm")) or (f.endswith(".txt") and "/" not in f):    # 1C exchange file
         return tr(lang, "raw_bank")
     if f.endswith(".eml") or "emails/" in f:
         return tr(lang, "raw_email")

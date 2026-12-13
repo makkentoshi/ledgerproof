@@ -415,12 +415,15 @@ def parse_csv(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
 
 
 def parse_statement(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
-    """Parse a statement file (.csv or .xlsx). Never raises; returns (statement or None, quarantine)."""
+    """Parse a statement file (.csv, .xlsx or a 1C exchange .txt). Never raises; returns (statement or None, quarantine)."""
     path = Path(path)
     try:
         if path.suffix.lower() in (".xlsx", ".xlsm"):
             from .bank_xlsx import parse_xlsx
             return parse_xlsx(path)
+        if path.suffix.lower() == ".txt":
+            from .bank_1c import parse_1c
+            return parse_1c(path)
         return parse_csv(path)
     except Exception as exc:  # noqa: BLE001 - dirty input must never crash
         return None, [QuarantineItem(path.name, "file", f"statement parser failed: {type(exc).__name__}: {exc}"[:200])]
