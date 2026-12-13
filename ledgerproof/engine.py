@@ -160,6 +160,8 @@ class Engine:
         self.used_docs: set[str] = set()
         self.effective: dict[str, Decimal] = {d.id: d.amount for d in inputs.documents}
         self.adj_evidence: dict[str, Evidence] = {}
+        self.closing = None           # ClosingCheck, only when the folder has ESF / AVR
+        self.coverage: list = []
         self.balance_state = "fail"   # verified | explained | not_checkable | fail
 
     # ---------- helpers ----------
@@ -463,7 +465,18 @@ class Engine:
 
     def finalize(self) -> None:
         self.near_misses()
+        if self.closing:              # compares every payment with ESF / AVR and reports per counterparty
+            from .closing import issues_for
+            self.coverage = self.closing.report()
+            found = issues_for(self.coverage, self)
+            self.issues += found
+            reported = {tid for i in found for tid in i.tx_ids}
+        else:
+            reported = set()
         for t in self.open_txs():
+            if t.id in reported:
+                t.status = "missing_document" if t.amount < 0 else "unmatched_income"
+                continue
             if t.amount < 0:
                 t.status = "missing_document"
                 self.issues.append(Issue("missing_document", [t.id], [],
@@ -565,10 +578,15 @@ def run_deterministic(inputs: Inputs) -> Engine:
     e.duplicates()
     e.splits()
     e.multi_payments()
+    if inputs.closing_docs:
+        from .closing import ClosingCheck
+        e.closing = ClosingCheck(e)
+        e.closing.link()
     return e
 
 
 def build_result(e: Engine, mode: str) -> CloseResult:
     e.finalize()
     diff, ok = e.invariant()
-    return CloseResult(e.inp, e.matches, e.issues, diff, ok, mode, e.log, balance_state=e.balance_state)
+    return CloseResult(e.inp, e.matches, e.issues, diff, ok, mode, e.log, balance_state=e.balance_state,
+                       coverage=e.coverage)

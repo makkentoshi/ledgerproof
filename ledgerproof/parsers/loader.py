@@ -10,6 +10,7 @@ from decimal import Decimal
 from ..models import Inputs, QuarantineItem, Statement
 from .bank_1c import is_1c_file
 from .bank_csv import parse_statement
+from .closing_docs import is_register_bytes, load_closing_docs
 from .emails import parse_emails
 from .fx import load_fx_rates
 from .invoices import parse_documents
@@ -19,12 +20,24 @@ _BANKS = ["Kaspi", "Halyk", "Freedom", "Jusan", "Forte", "BCC", "CenterCredit", 
           "RBK", "Altyn", "Shinhan", "Payoneer", "Wise", "Revolut", "Stripe"]
 
 
+def _is_table(p: Path) -> bool:
+    return (p.is_file() and not p.name.startswith("~$") and p.name.lower() != "fx_rates.csv"
+            and p.suffix.lower() in (".csv", ".xlsx", ".xlsm"))
+
+
+def is_register_file(p: Path) -> bool:
+    """An Excel / CSV register of ESF or AVR lying next to the statement."""
+    try:
+        return _is_table(p) and p.stat().st_size <= 50 * 1024 * 1024 and is_register_bytes(p.read_bytes(), p.name)
+    except OSError:
+        return False
+
+
 def is_statement_file(p: Path) -> bool:
     """A bank statement in the month folder: .csv / .xlsx, or a .txt that starts with the 1C exchange marker."""
-    if not p.is_file() or p.name.startswith("~$"):
-        return False
-    ext = p.suffix.lower()
-    return (ext == ".csv" and p.name.lower() != "fx_rates.csv") or ext in (".xlsx", ".xlsm") or (ext == ".txt" and is_1c_file(p))
+    if p.is_file() and p.suffix.lower() == ".txt" and not p.name.startswith("~$"):
+        return is_1c_file(p)
+    return _is_table(p) and not is_register_file(p)
 
 
 def _drop_repeated(statements: list[Statement]) -> tuple[list[Statement], list[QuarantineItem]]:
@@ -123,4 +136,10 @@ def load_inputs(folder: Path, business_name: str | None = None) -> Inputs:
             fx_rates = load_fx_rates(fx_path)
     except Exception as exc:  # noqa: BLE001
         quarantine.append(QuarantineItem("fx_rates.csv", "file", f"fx load failed: {exc}"))
-    return Inputs(statement, documents, emails, adjustments, fx_rates, quarantine, statements)
+    closing_docs: list = []
+    try:
+        closing_docs, q = load_closing_docs(folder, [p for p in sorted(folder.iterdir()) if is_register_file(p)])
+        quarantine += q
+    except Exception as exc:  # noqa: BLE001
+        quarantine.append(QuarantineItem("esf", "folder", f"closing documents load failed: {exc}"))
+    return Inputs(statement, documents, emails, adjustments, fx_rates, quarantine, statements, closing_docs)

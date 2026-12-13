@@ -21,7 +21,10 @@ if str(ROOT) not in sys.path:
 from ledgerproof.agent import has_credentials  # noqa: E402
 from ledgerproof.cli import close_month, load_dotenv  # noqa: E402
 from ledgerproof.exporters import export_all  # noqa: E402
+from ledgerproof.exporters._common import COVERAGE_LABELS  # noqa: E402
+from ledgerproof.exporters.eml_drafter import request_text  # noqa: E402
 from ledgerproof.parsers.bank_1c import is_1c_bytes  # noqa: E402
+from ledgerproof.parsers.closing_docs import is_register_bytes  # noqa: E402
 from ledgerproof.parsers.loader import is_statement_file  # noqa: E402
 from ledgerproof.ui_i18n import DEFAULT_LANG, LANGS, tr  # noqa: E402
 from ledgerproof.ui_visuals import ISSUE_STYLE, avatar, cur_chip, icon, is_ocr, src_icon, tile  # noqa: E402
@@ -287,7 +290,10 @@ def _classify_into(src_name: str, data: bytes, root: Path, seen: dict) -> None:
     base = Path(src_name).name
     if not base or base.startswith(".") or "__MACOSX" in src_name:
         return
-    if low.endswith((".csv", ".xlsx", ".xlsm")) or (low.endswith(".txt") and is_1c_bytes(data)):
+    if low.endswith((".xml", ".xls")) or (low.endswith((".csv", ".xlsx", ".xlsm")) and is_register_bytes(data, base)):
+        (root / "esf").mkdir(exist_ok=True)      # ESF / AVR: XML or a register
+        (root / "esf" / base).write_bytes(data)
+    elif low.endswith((".csv", ".xlsx", ".xlsm")) or (low.endswith(".txt") and is_1c_bytes(data)):
         if base.lower().startswith("fx_rates"):
             (root / "fx_rates.csv").write_bytes(data)
         else:   # every statement keeps its own name: several accounts close together
@@ -387,7 +393,7 @@ def run_pipeline(lang: str, folder_text: str, uploads, force_offline: bool) -> N
             drafts: dict[str, bytes] = {}
             dfolder = Path(paths["drafts"])
             if dfolder.is_dir():
-                for p in sorted(dfolder.glob("*.eml")):
+                for p in sorted([*dfolder.glob("*.eml"), *dfolder.glob("*.txt")]):
                     drafts[p.name] = p.read_bytes()
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
@@ -416,6 +422,8 @@ def _clip(text, n: int) -> str:
 
 def _src_kind(lang: str, file: str) -> str:
     f = str(file).lower().replace("\\", "/")
+    if f.startswith("esf/") or f.endswith(".xml"):
+        return tr(lang, "raw_doc")
     if f.endswith((".csv", ".xlsx", ".xlsm")) or (f.endswith(".txt") and "/" not in f):    # 1C exchange file
         return tr(lang, "raw_bank")
     if f.endswith(".eml") or "emails/" in f:
@@ -496,7 +504,7 @@ def render_inputs(lang: str) -> bool:
     c1.text_input(tr(lang, "folder_label"), key="folder", help=tr(lang, "folder_help"))
     clicked = c2.button(tr(lang, "run_btn"), key="btn_run", type="primary", use_container_width=True)
     st.file_uploader(tr(lang, "upload_label"), accept_multiple_files=True,
-                     type=["csv", "xlsx", "xlsm", "pdf", "txt", "eml", "zip", "json", "png", "jpg", "jpeg", "webp", "tif", "tiff"], key="uploads")
+                     type=["csv", "xlsx", "xlsm", "xml", "xls", "pdf", "txt", "eml", "zip", "json", "png", "jpg", "jpeg", "webp", "tif", "tiff"], key="uploads")
     return clicked
 
 
@@ -651,8 +659,8 @@ def _issue(kind: str, label: str, msg: str, ev_html: str, who: str = "", amount:
 def render_actions(lang: str, run: dict) -> None:
     result = run["result"]
     txs = {t.id: t for t in _all_txs(result)}
-    order = {"duplicate_charge": 0, "missing_document": 1, "unmatched_income": 2, "unpaid_document": 3, "quarantine": 4}
-    issues = sorted(_open_issues(result), key=lambda i: order.get(i.kind, 5))
+    order = {"duplicate_charge": 0, "no_closing_document": 1, "missing_document": 2, "unmatched_income": 3, "unpaid_document": 4, "quarantine": 5}
+    issues = sorted(_open_issues(result), key=lambda i: order.get(i.kind, 6))
     st.markdown(f'<div class="lp-h2">{esc(tr(lang, "todo_title"))}</div>', unsafe_allow_html=True)
     for n, i in enumerate(issues):
         t = txs.get(i.tx_ids[0]) if i.tx_ids else None
@@ -673,6 +681,11 @@ def render_actions(lang: str, run: dict) -> None:
                 _issue(i.kind, tr(lang, "kpi_missing"), tr(lang, "todo_missing", desc=t.description,
                                                            amount=money(abs(t.amount)), cur=cur, date=f"{t.date:%d.%m}"), ev,
                        t.description, money(t.amount), cur)
+            elif i.kind == "no_closing_document" and t:
+                row = next((r for r in result.coverage if r.tx_ids == i.tx_ids), None)
+                _issue(i.kind, tr(lang, "kpi_closing"), i.message, ev, row.counterparty if row else t.description, money(i.amount), cur)
+                if row is not None and row.direction == "out":
+                    st.code(request_text(row, txs), language=None, wrap_lines=True)
             elif i.kind == "unmatched_income" and t:
                 _issue(i.kind, tr(lang, "st_unmatched_income"), tr(lang, "todo_income", desc=t.description,
                        amount=money(t.amount), cur=cur, date=f"{t.date:%d.%m}"), ev, t.description, money(t.amount), cur)
@@ -691,6 +704,17 @@ def render_actions(lang: str, run: dict) -> None:
                 _issue(i.kind, "•", tr(lang, "todo_other", msg=i.message), ev)
     if not issues:
         st.success(tr(lang, "todo_empty"))
+
+
+def render_closing(lang: str, result) -> None:
+    """Payments against ESF / AVR, one row per counterparty, the ones to act on first."""
+    st.markdown(f'<div class="lp-h2">{esc(tr(lang, "closing_title"))}</div>', unsafe_allow_html=True)
+    order = {s: n for n, s in enumerate(COVERAGE_LABELS)}
+    rows = sorted(result.coverage, key=lambda r: (order[r.state], -r.paid))
+    col = lambda k: tr(lang, f"covcol_{k}")  # noqa: E731
+    st.dataframe([{col("who"): r.counterparty, col("state"): tr(lang, f"cov_{r.state}"), col("paid"): f"{money(r.paid)} {r.currency}",
+                   col("docd"): f"{money(r.documented)} {r.currency}", col("tx"): ", ".join(r.tx_ids), col("docs"): ", ".join(r.doc_ids),
+                   col("note"): r.note} for r in rows], width="stretch", hide_index=True)
 
 
 def render_feed(lang: str, result) -> None:
@@ -877,7 +901,8 @@ else:
     render_bento(lang, res)
     render_alerts(lang, res)
     n_open = len(_open_issues(res))
-    tabs = st.tabs([f"{tr(lang, 'tab_attention')} · {n_open}", tr(lang, "tab_trace"), tr(lang, "tab_ops"), tr(lang, "tab_downloads")])
+    tabs = st.tabs([f"{tr(lang, 'tab_attention')} · {n_open}", tr(lang, "tab_trace"), tr(lang, "tab_ops"), tr(lang, "tab_downloads")]
+                   + ([tr(lang, "tab_closing")] if res.coverage else []))
     with tabs[0]:
         render_actions(lang, run)
     with tabs[1]:
@@ -888,6 +913,9 @@ else:
             render_explain(lang, res)
     with tabs[3]:
         render_downloads(lang, run)
+    if res.coverage:
+        with tabs[4]:
+            render_closing(lang, res)
     st.write("")
     with st.expander(tr(lang, "change_data")):
         if render_inputs(lang):

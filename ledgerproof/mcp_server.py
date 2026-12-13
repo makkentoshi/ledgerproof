@@ -39,6 +39,7 @@ def _require() -> CloseResult:
 def close_month(folder: str = "", offline: bool = False, send_scans: bool = False) -> dict:
     """Close a month: reconcile the bank statement in `folder` (a *.csv/*.xlsx statement or a 1C exchange *.txt, invoices/, emails/,
     optional fx_rates.csv) against invoices, receipts and supplier emails. Empty folder = bundled November sample.
+    ESF / AVR (XML or an Excel register, in esf/ or next to the statement) are compared with every payment.
     Returns the balance state, counts, issues and paths to the generated XLSX/CSV/drafts/HTML.
     Set offline=True to never call Claude (replays the cached verified trace if one exists).
     send_scans=True lets unmasked pictures of scans go to Claude vision: only when the user explicitly asks."""
@@ -64,6 +65,9 @@ def close_month(folder: str = "", offline: bool = False, send_scans: bool = Fals
                       "transactions": len(x.transactions)} for x in (result.inputs.statements or [])],
         "matched": count("matched"), "duplicates": count("duplicate"),
         "missing_documents": count("missing_document"), "internal": count("internal"),
+        "closing_documents": [{"counterparty": r.counterparty, "direction": r.direction, "state": r.state, "paid": str(r.paid),
+                               "documented": str(r.documented), "currency": r.currency, "tx": r.tx_ids, "docs": r.doc_ids, "note": r.note}
+                              for r in result.coverage],
         "issues": [{"kind": i.kind, "tx": i.tx_ids, "docs": i.doc_ids, "message": i.message} for i in result.issues],
         "claude_links": [{"tx": m.tx_ids, "docs": m.doc_ids, "status": m.status, "verifier": m.verifier_reason}
                          for m in result.matches if m.kind == "agent"],

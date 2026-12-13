@@ -11,7 +11,7 @@ from openpyxl.utils import get_column_letter
 
 from ..models import CloseResult
 from ._common import append_safe, safe_cell
-from ._common import (STATUS_LABELS, STATUS_ORDER, best_match, dec2, doc_map, fmt_ev,
+from ._common import (COVERAGE_LABELS, STATUS_LABELS, STATUS_ORDER, best_match, dec2, doc_map, fmt_ev,
                       money, transactions, verdict_label)
 
 NUM = "#,##0.00"
@@ -193,6 +193,21 @@ def export_xlsx(result: CloseResult, path: Path) -> Path:
         row[2].number_format = "yyyy-mm-dd"
         row[4].number_format = NUM
     _finish(ws, 7)
+
+    # ---- ESF & Acts: every payment against closing documents, per counterparty
+    if result.coverage:
+        ws = wb.create_sheet("ESF & Acts")
+        _header(ws, ["Counterparty", "BIN", "Direction", "State", "Paid", "Documented", "Gap", "Currency", "Payments", "ESF / AVR", "Note"],
+                [34, 15, 11, 13, 16, 16, 16, 9, 22, 40, 50])
+        order = {s: n for n, s in enumerate(COVERAGE_LABELS)}
+        for n, r in enumerate(sorted(result.coverage, key=lambda r: (order[r.state], -r.paid)), start=2):
+            append_safe(ws, [r.counterparty, r.bin, "we paid" if r.direction == "out" else "we received", COVERAGE_LABELS[r.state],
+                             dec2(r.paid), dec2(r.documented), None, r.currency, ", ".join(r.tx_ids), ", ".join(r.doc_ids), r.note])
+            ws.cell(row=n, column=7).value = f"=MAX(E{n}-F{n},0)"
+        for row in ws.iter_rows(min_row=2):
+            for c in row[4:7]:
+                c.number_format = NUM
+        _finish(ws, 11)
 
     # ---- Evidence Audit Trail
     ws = wb.create_sheet("Evidence Audit Trail")

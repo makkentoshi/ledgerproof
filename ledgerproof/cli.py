@@ -131,6 +131,10 @@ def cmd_run(a) -> int:
           f"({u['deterministic_pct'] if u['total_txs'] else 'n/a'}%); {u['review_txs']} left for human review; Claude: {u['agent_txs']} linked, {u['verifier_accepts']} accepted, "
           f"{u['verifier_rejects']} rejected, {u['python_vetoes']} Python vetoes; "
           f"{u['llm_calls']} LLM calls, {u['tokens_in'] + u['tokens_out']} tokens")
+    if result.coverage:
+        n = lambda *st: sum(len(r.tx_ids) for r in result.coverage if r.state in st)  # noqa: E731
+        print(f"ESF / AVR: {n('closed', 'covered', 'receipt')} payments documented, {n('missing', 'partial')} need a document, "
+              f"{n('unsigned')} waiting for a signature, {sum(r.state == 'unpaid' for r in result.coverage)} documents without a payment here")
     for k, p in paths.items():
         print(f"  {k:>6}: {p}")
     if not (result.inputs.statement and result.inputs.statement.transactions):

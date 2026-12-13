@@ -131,6 +131,14 @@ exposes safe tools over MCP plugs into that interface instead of asking users to
   Kazakhstani 2.00 dialect and the original standard. Direction is never guessed, the bank's own turnover totals are
   compared with the documents, and an unclear document goes to quarantine. One account per file. Tested on synthetic
   files and the structure of one public sample, not yet on real Kaspi or Halyk exports.
+- **Closing documents of Kazakhstan: ESF and AVR.** Put XML from IS ESF or an Excel register into `esf/`, and every payment
+  is compared with electronic invoices and acts. An invoice for payment does not count as proof, an act and an ESF of one
+  deal count once, revoked ESF and unsigned acts do not close a payment. A known BIN decides who the counterparty is. The
+  result is one list per counterparty (paid, documented, gap) and a ready message to each supplier in
+  `drafts/messages_to_suppliers.txt`. This step is plain Python, ESF and AVR are never sent to Claude. The XML layout
+  follows the published AVR schema and open-source ESF clients; it has not been run on a real export yet, and Excel
+  column names of the portal are matched by meaning. It is not tax advice: goods waybills (SNT), payroll and foreign
+  deals are not checked.
 - **Several bank statements in one folder** (e.g. Kaspi CSV + Halyk XLSX + a USD card account) close together: the
   balance invariant holds per account, a transfer between own accounts is matched on both sides as internal, each
   account keeps its own currency, and a document can settle only one payment. See `sample_data/multi_account_close`.
@@ -257,6 +265,7 @@ The same months were recorded live twice with identical outcomes; the recorded t
 |---|---|
 | `ledgerproof/engine.py` | deterministic matching, adjustments guard, balance invariant |
 | `ledgerproof/agent.py` | proposer, isolated verifier, Python veto, offline replay, token accounting |
+| `ledgerproof/closing.py` | payments against ESF and AVR, per counterparty |
 | `ledgerproof/parsers/` | dirty CSV/XLSX statements, 1C exchange files (`bank_1c.py`), PDF/TXT documents, `.eml`, FX rates |
 | `ledgerproof/exporters/` | XLSX with live formulas, accounting CSV, `.eml` drafts, HTML report |
 | `ledgerproof/cli.py` | `run`, `eval`, `eval --all` |

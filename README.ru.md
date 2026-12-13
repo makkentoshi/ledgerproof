@@ -57,7 +57,8 @@ python -m pytest -q                     # тесты
 ```
 
 Свою папку: `python -m ledgerproof run path/to/folder --out path/to/result`. В папке: выписка `*.csv`, `*.xlsx`
-или `.txt` для 1С (`1CClientBankExchange`, один счёт в файле),
+или `.txt` для 1С (`1CClientBankExchange`, один счёт в файле), `esf/` (ЭСФ и АВР: XML из ИС ЭСФ или реестр Excel,
+тогда каждая оплата сверяется с закрывающими документами, а в `drafts/messages_to_suppliers.txt` будут готовые запросы),
 `invoices/` (PDF/TXT), `emails/` (`.eml`), опционально `fx_rates.csv` (`date;currency;rate`).
 
 **Ключ API не обязателен.** Без него всё работает офлайн. Для живого режима скопируйте `.env.example`

@@ -47,6 +47,37 @@ def _write(folder: Path, name: str, msg: EmailMessage) -> Path:
     return p
 
 
+def request_text(row, txs: dict) -> str:
+    """A short Russian message to the supplier: what was paid and what is missing. Ready for WhatsApp or e-mail."""
+    lines = [f"• {txs[t].date:%d.%m.%Y} — {money(abs(txs[t].amount))} {txs[t].currency}" for t in row.tx_ids if t in txs]
+    if row.state == "partial":
+        ask = (f"Документы есть на {money(row.documented)} {row.currency}, не хватает на "
+               f"{money(row.paid - row.documented)} {row.currency}. Пришлите, пожалуйста, недостающие ЭСФ или АВР.")
+    elif row.state == "unsigned":
+        ask = "Документ в системе ещё не подписан или не подтверждён. Проверьте, пожалуйста, его статус."
+    else:
+        ask = "Не нашли по этим оплатам ЭСФ или АВР. Выпишите или пришлите, пожалуйста."
+    return "Здравствуйте! Закрываем месяц и сверяем документы.\nНаши оплаты:\n" + "\n".join(lines) + f"\n{ask}\nСпасибо!"
+
+
+def closing_requests(result: CloseResult) -> list:
+    """Suppliers we must ask. Money we received is our own document to issue, so nobody is asked about it."""
+    return [r for r in result.coverage if r.direction == "out" and r.state in ("missing", "partial", "unsigned")]
+
+
+def _closing_requests(result: CloseResult, folder: Path, sender: str, biz: str, txs: dict) -> list[Path]:
+    rows = closing_requests(result)
+    out = [_write(folder, f"request_closing_{n:02d}_{r.tx_ids[0]}.eml",
+                  _msg(sender, "", f"Запрос ЭСФ / АВР: {r.counterparty}".replace("\n", " ")[:150],
+                       request_text(r, txs) + f"\n\nС уважением,\n{biz}\n")) for n, r in enumerate(rows, 1)]
+    if rows:
+        p = folder / "messages_to_suppliers.txt"
+        p.write_text("\n\n".join(f"=== {r.counterparty}{f' (БИН {r.bin})' if r.bin else ''} ===\n{request_text(r, txs)}" for r in rows) + "\n",
+                     encoding="utf-8")
+        out.append(p)
+    return out
+
+
 def export_drafts(result: CloseResult, folder: Path, sender: str | None = None) -> list[Path]:
     folder = Path(folder)
     biz = business_name(result)
@@ -102,6 +133,7 @@ def export_drafts(result: CloseResult, folder: Path, sender: str | None = None) 
             out.append(_write(folder, f"request_document_{key}.eml",
                               _msg(sender, "", f"Document request / Запрос документа ({', '.join(iss.tx_ids)})", body)))
 
+    out += _closing_requests(result, folder, sender, biz, txs)
     c = counts(result)
     st = result.inputs.statement
     state = {"verified": "reconciles, diff 0.00", "explained": "gap explained by quarantined rows — review needed",

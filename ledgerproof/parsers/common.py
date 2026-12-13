@@ -65,6 +65,16 @@ def normalize_currency(text: str) -> str:
     return _CUR_WORDS.get(s, s)
 
 
+def clean_bin(value) -> str:
+    """12-digit BIN/IIN or ''. Excel drops leading zeros of a number, so 9-11 digits are padded back."""
+    if isinstance(value, float) and value == int(value):
+        value = int(value)
+    digits = re.sub(r"[\s.-]", "", str(value if value is not None else ""))
+    if not digits.isdigit() or not 9 <= len(digits) <= 12 or not int(digits):
+        return ""
+    return digits.zfill(12)
+
+
 def parse_date(text: str) -> date:
     s = (text or "").strip()
     s = _TIME_TAIL.sub("", s)          # '05.12.2026 14:32:10' / '2026-12-05T14:32' -> date part

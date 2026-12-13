@@ -24,7 +24,7 @@ AGENT_ACCEPTED = "AI-proposed · verifier accepted — needs your sign-off"
 AGENT_REJECTED = "AI-proposed · verifier rejected"
 
 # Issue kinds that a human must act on, in the order they are shown.
-HUMAN_KINDS = ["verifier_rejected", "amount_mismatch", "missing_document", "unmatched_income", "unpaid_document",
+HUMAN_KINDS = ["verifier_rejected", "amount_mismatch", "no_closing_document", "missing_document", "unmatched_income", "unpaid_document",
                "quarantine",
                "duplicate_charge", "duplicate_document", "partial_payment"]
 HUMAN_KIND_LABELS = {
@@ -32,11 +32,24 @@ HUMAN_KIND_LABELS = {
     "amount_mismatch": "Amount mismatch",
     "missing_document": "Missing document",
     "unmatched_income": "Income without invoice",
+    "no_closing_document": "No ESF / act",
     "unpaid_document": "Unpaid document",
     "quarantine": "Quarantined row",
     "duplicate_charge": "Duplicate charge",
     "duplicate_document": "Duplicate document",
     "partial_payment": "Partial payment",
+}
+
+# Payments against ESF / AVR, the ones that need action first
+COVERAGE_LABELS = {
+    "missing": "no document",
+    "partial": "partly covered",
+    "unsigned": "not signed yet",
+    "covered": "covered in total",
+    "closed": "closed",
+    "receipt": "fiscal receipt",
+    "foreign": "foreign, not checked",
+    "unpaid": "no payment here",
 }
 
 CENT = Decimal("0.01")
@@ -48,7 +61,7 @@ def transactions(result: CloseResult) -> list[Transaction]:
 
 
 def doc_map(result: CloseResult) -> dict[str, Document]:
-    return {d.id: d for d in result.inputs.documents}
+    return {d.id: d for d in [*result.inputs.closing_docs, *result.inputs.documents]}
 
 
 def fmt_ev(ev: Evidence) -> str:

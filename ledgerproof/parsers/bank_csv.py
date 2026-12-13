@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from ..models import Evidence, QuarantineItem, Statement, Transaction
-from .common import KNOWN_CURRENCIES, amount_currency, normalize_currency, parse_amount, parse_date
+from .common import KNOWN_CURRENCIES, amount_currency, clean_bin, normalize_currency, parse_amount, parse_date
 
 HEADER_SCAN_ROWS = 25
 
@@ -337,7 +337,8 @@ def parse_table(name: str, rows: list[tuple[str, list[Any], str | None]], lenien
         txs.append(Transaction(
             id=f"TX{len(txs) + 1:03d}", date=day, description=desc, amount=amount, currency=cur,
             evidence=Evidence(name, loc, quote[:300]),
-            original_amount=oamount, original_currency=ocur if oamount is not None else None))
+            original_amount=oamount, original_currency=ocur if oamount is not None else None,
+            counterparty_bin=clean_bin(cell(cells, "bin"))))
 
     return Statement(name, account_cur or "KZT", opening, closing, txs), q
 

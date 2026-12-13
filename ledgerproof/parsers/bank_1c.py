@@ -22,7 +22,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from ..models import Evidence, QuarantineItem, Statement, Transaction
-from .common import KNOWN_CURRENCIES, normalize_currency, parse_amount, parse_date
+from .common import KNOWN_CURRENCIES, clean_bin, normalize_currency, parse_amount, parse_date
 
 MARKER = "1cclientbankexchange"
 MAX_BYTES = 20 * 1024 * 1024
@@ -248,7 +248,7 @@ def parse_1c(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
     txs: list[Transaction] = []
     seen_in = seen_out = Decimal("0")
     all_amounts_known = True
-    bank = ""
+    bank = owner = ""
     for d, closed in docs:
         number = d.first(_NUMBER)
         loc = f"line {d.line}" + (f", document {number}" if number else "")
@@ -284,6 +284,8 @@ def parse_1c(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
             outgoing = account in {_account(d.fields.get(k, "")) for k in _PAYER_ACC}    # right name also for a reversal
         other, other_id = (_PAYEE_NAME, _PAYEE_ID) if outgoing else (_PAYER_NAME, _PAYER_ID)
         bank = bank or d.fields.get("плательщикбанкнаименование" if outgoing else "получательбанкнаименование", "")
+        if account and account in {_account(d.fields.get(k, "")) for k in _PAYER_ACC + _PAYEE_ACC}:
+            owner = owner or clean_bin(d.first(_PAYER_ID if outgoing else _PAYEE_ID))
         cp, purpose, knp = d.first(other), _purpose(d), d.first(_KNP)
         desc = " — ".join(p for p in (cp if cp.lower() not in purpose.lower() else "", purpose) if p) or f"document {number or '?'}"
         if re.fullmatch(r"\d{3}", knp):
@@ -291,7 +293,7 @@ def parse_1c(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
         quote = " | ".join(p for p in (day.strftime("%d.%m.%Y"), format(amount, "f"), cp, d.first(other_id), purpose,
                                        f"КНП {knp}" if knp else "") if p)
         txs.append(Transaction(id=f"TX{len(txs) + 1:03d}", date=day, description=desc, amount=amount, currency=currency,
-                               evidence=Evidence(name, loc, quote[:300])))
+                               evidence=Evidence(name, loc, quote[:300]), counterparty_bin=clean_bin(d.first(other_id))))
 
     if not ended:
         q.append(QuarantineItem(name, "end of file", "no КонецФайла: the export may be cut off"))
@@ -300,4 +302,4 @@ def parse_1c(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
             if stated is not None and abs(stated) != abs(got):
                 q.append(QuarantineItem(name, "balance section", f"{label} is {stated}, but the documents add up to {got} — "
                                         "a document may be missing"))
-    return Statement(name, currency, opening, closing, txs, bank=bank), q
+    return Statement(name, currency, opening, closing, txs, bank=bank, owner_bin=owner), q
