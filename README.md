@@ -13,6 +13,7 @@
 </p>
 <p align="center">
   <a href="https://youtu.be/K7Tbc0ynOAI"><b>▶ Watch the 2-minute demo</b></a> ·
+  <a href="https://ledgerproof.clicki.workers.dev/try/"><b>Try to fool it in your browser</b></a> ·
   <a href="#quickstart-3-commands-no-api-key-needed">Run it in 3 commands</a> ·
   <a href="#evidence-it-works">Eval results</a> ·
   <a href="#security--oversight-for-the-ai-safety-reader">Security &amp; oversight</a>
@@ -175,7 +176,7 @@ LedgerProof eval --all · mode offline (cached verified traces)
   decoy_and_injection                 PASS    verified   8/8        100%       100%    -                0               62%              0
   dup_vs_repeat                       PASS    verified   3/3        100%       100%    -                0               100%             0
   partial_and_group                   PASS    verified   5/5        100%       100%    -                0               80%              0
-  adversarial_close · red-team trace  PASS    verified   12/12      100%       100%    5/5              9               42%              0
+  adversarial_close · red-team trace  PASS    verified   12/12      100%       100%    5/5              10              42%              0
 
   8 datasets · 82 transactions · Python resolved 60 (73%) at 0 tokens · Claude linked 4 (36,709 tokens) · 18 routed to human review · 3 verifier rejects + 0 Python vetoes
   dirty_input_edge_cases: PASS (5 files, 0 crashes)
@@ -188,7 +189,7 @@ LedgerProof eval --all · mode offline (cached verified traces)
 | `november_close` | cp1251 CSV with a broken row and a 0-byte scan, FX card payments, one payment for two invoices, discount agreed by email, duplicate Figma charge, a decoy receipt 118 500 vs payment 120 000, two links only Claude can make (payer is the customer's wife; Upwork/Payoneer descriptor) |
 | `december_close` | Kazakh bank `.xlsx` with service rows and Debit/Credit columns, SWIFT income with an intermediary fee, 50 % prepayment, sole-proprietor taxes, refund, duplicate OpenAI charge, Wise payment; live trace includes **verifier rejects** |
 | `adversarial_close` | **prompt injection** inside an email and inside a PDF invoice, a **forged discount** email from a stranger, a near-amount decoy, a tempting-but-wrong P2P link (loan repayment) — all must be blocked |
-| `adversarial_close · red-team trace` | the same month replayed with a **scripted compromised verifier that accepts every attack** (`redteam_trace.json`, labelled as such): the Python amount/quote veto alone still blocks all of them |
+| `adversarial_close · red-team trace` | the same month replayed with a **scripted compromised verifier that accepts every attack** (`redteam_trace.json`, labelled as such): the Python checks (sums, quotes, sender, payer named in the counterparty's own e-mail) still block all five. A counterparty who lies from its own address is not covered: AI links always need your sign-off |
 | `cases/*` | weaknesses we found in competitor reviews: duplicate vs legit repeat payment, partial and grouped payments, transposed-digit decoy and "ignore all checks" email |
 
 ## Security & oversight (for the AI-safety reader)

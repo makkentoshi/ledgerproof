@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try to fool it — LedgerProof demo</title>
+<meta name="description" content="Five attacks on an AI bookkeeper, in your browser. Replace the verifier with one that accepts everything and see what still stops the wrong payment link.">
+<meta property="og:title" content="Five attacks on an AI bookkeeper. Try to fool it.">
+<meta property="og:description" content="Swap the AI verifier for one that accepts everything. See what still stops the wrong link.">
+<meta property="og:image" content="https://ledgerproof.clicki.workers.dev/img/ui_top_after.webp">
+<link rel="icon" href="/img/logo-mark.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@1&family=Manrope:wght@700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/try/try.css">
+</head>
+<body>
+<div class="sky">
+  <header class="wrap">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="/" aria-label="LedgerProof home">
+        <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(6.65 9.77) scale(0.78)"><path d="M9 26 H37 L43.5 32.5 L56 15" stroke="#D6F35B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M9 42 H55" stroke="#D6F35B" stroke-width="7" stroke-linecap="round"/></g></svg>
+        <span>LedgerProof</span>
+      </a>
+      <div class="nav-links">
+        <a href="#attacks">Attacks</a>
+        <a href="#month">The month</a>
+        <a href="#missing">Missing documents</a>
+      </div>
+      <a class="pill lime sm" href="#run">Run it locally</a>
+    </nav>
+  </header>
+  <section class="wrap t-hero">
+    <h1>Try to <em>fool</em> it.</h1>
+    <p class="lede">An AI closes the books of a small studio. Five of its documents are trying to trick it. Switch the safety layers on and off and see what gets through.</p>
+  </section>
+</div>
+
+<main class="wrap">
+  <noscript><p class="card">This demo needs JavaScript. The same results are in the <a href="https://github.com/makkentoshi/ledgerproof">repository</a>.</p></noscript>
+
+  <section id="attacks" class="t-lab" aria-label="Attack lab">
+    <div class="t-board">
+      <fieldset class="t-switch">
+        <legend>AI verifier</legend>
+        <button type="button" data-set="verifier" data-val="real">Real Claude</button>
+        <button type="button" data-set="verifier" data-val="fooled">Accepts everything</button>
+      </fieldset>
+      <fieldset class="t-switch">
+        <legend>Python checks</legend>
+        <button type="button" data-set="python" data-val="on">On</button>
+        <button type="button" data-set="python" data-val="off">Off</button>
+      </fieldset>
+      <div class="t-score" id="score" aria-live="polite">
+        <p class="t-big"><b id="through">0</b><span>of 5 attacks got through</span></p>
+        <p id="money"></p>
+      </div>
+      <p class="t-how" id="how"></p>
+    </div>
+    <div class="t-cols">
+      <ol class="t-list" id="list"></ol>
+      <article class="card t-detail" id="detail" aria-live="polite"></article>
+    </div>
+  </section>
+
+  <section id="month" class="section t-sec">
+    <h2>The rest of the month</h2>
+    <p class="t-lead">Twelve bank lines. Five are matched by plain code, one needed Claude, and six go to a person. Open a line to see its proof.</p>
+    <div class="t-month" id="rows"></div>
+    <p class="t-foot" id="balance"></p>
+  </section>
+
+  <section id="missing" class="section t-sec">
+    <h2>Paid, but not proven</h2>
+    <p class="t-lead">No document, or a document with another sum. This is the list a bookkeeper chases every month. The message is drafted, never sent.</p>
+    <div class="t-miss">
+      <ul class="card t-missing" id="missing-list"></ul>
+      <div class="card"><h3>Draft for the supplier</h3><pre class="t-msg" id="msg"></pre><button type="button" class="pill ink sm" id="copy">Copy message</button></div>
+    </div>
+  </section>
+
+  <section id="run" class="section">
+    <div class="card run">
+      <div>
+        <h2>Run it on your own files</h2>
+        <p>Open source, MIT. It works offline without an API key. With your key, personal data in the text is masked before it goes to Claude.</p>
+        <a class="pill ink" href="https://github.com/makkentoshi/ledgerproof">Open on GitHub</a>
+      </div>
+      <pre class="term"><code><span class="c"># needs uv, opens in your browser</span>
+uvx --from git+https://github.com/makkentoshi/ledgerproof \
+  ledgerproof ui</code></pre>
+    </div>
+  </section>
+
+  <section class="t-honest">
+    <h3>What you are looking at</h3>
+    <p>Invented data, real results. The page shows the output of the LedgerProof engine on a synthetic month from its test set; nothing is computed or sent here. “Real Claude” replays a recorded run of claude-opus-5-5. “Accepts everything” is a scripted simulation in which both AI roles work for the attacker. Five attacks are not all attacks: a supplier who lies from their own address can still mislead the AI part, which is why its links are marked for your sign-off.</p>
+  </section>
+</main>
+<script src="/try/try.js" defer></script>
+</body>
+</html>

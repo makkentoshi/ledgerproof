@@ -117,13 +117,16 @@ def quotes_found(e: Engine, quotes: list[str], p: "Proposal | None" = None) -> t
 
 def _explained_by_counterparty(e: Engine, tx, docs, p: "Proposal") -> bool:
     """If the bank line does not name the document's counterparty, the link may rest only on an email that comes
-    FROM that counterparty (address-based, see engine.sender_matches) and that the proposer actually quotes."""
-    from .engine import names_match, sender_matches
+    FROM that counterparty (address-based, see engine.sender_matches), that the proposer actually quotes, and that
+    itself names the payer shown by the bank ("the charge appears as PAYPRO*KZ", "the sender will be KARIMOVA A.").
+    Without the last rule a true but unrelated email of the customer ("I will pay in October") would be enough."""
+    from .engine import name_tokens, names_match, sender_matches
+    payer = name_tokens(tx.description)
     for d in docs:
         if names_match(tx.description, d.counterparty or d.vendor):
             continue
         quotes = [_norm(qt) for qt in p.evidence_quotes if len(qt.strip()) >= 12]
-        if not any(sender_matches(m.sender, d) and any(qt in _norm(f"{m.subject} {m.body[:1500]}") for qt in quotes)
+        if not any(sender_matches(m.sender, d) and payer & name_tokens(f"{m.subject} {m.body[:1500]}") and any(qt in _norm(f"{m.subject} {m.body[:1500]}") for qt in quotes)
                    for m in e.inp.emails):
             return False
     return True
@@ -149,7 +152,7 @@ def _sources_for(e: Engine, p: Proposal) -> str:
             lines.append(f"[statement {t.evidence.file} {t.evidence.locator}] {t.evidence.quote}")
     for d in e.inp.documents:
         if d.id in p.doc_ids:
-            lines.append(f"[document {d.evidence.file}] kind={d.kind} vendor={d.vendor} bill_to={d.counterparty} "
+            lines.append(f"[document {d.evidence.file}] kind={d.kind} vendor={d.vendor} bill_to={d.counterparty if d.direction == 'in' else '(our business)'} "
                          f"date={d.date} total={e.effective[d.id]} {d.currency} | {d.evidence.quote}")
     from .engine import name_tokens
     keys = set(p.doc_ids)
@@ -352,7 +355,7 @@ class ClaudeStage:
                     ok, why = False, f"date: {txs[0].date} is outside the plausible window for {[d.id for d in docs]}"
                 elif not _explained_by_counterparty(e, txs[0], docs, p):
                     ok, why = False, ("counterparty: the bank line names someone else and no cited email comes from the "
-                                      "document's own counterparty address")
+                                      "document's own address and names that payer")
                 if not ok and v.verdict == "accept":
                     v = Verdict(verdict="reject", reason=f"Python veto: {why if why.split(':')[0] in ('direction', 'date', 'counterparty') else 'amounts do not reconcile (' + why + ')'}. Verifier said: {v.reason}")
                     self.stats["python_vetoes"] += 1

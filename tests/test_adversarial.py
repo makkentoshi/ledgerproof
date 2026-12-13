@@ -103,14 +103,16 @@ def test_deterministic_and_agent_matches_present(result, truth):
         assert (tuple(sorted(want["tx"])), tuple(sorted(want["docs"])), want["kind"]) in got, want
 
 
-def test_ambiguous_link_rejected_by_verifier(result):
+def test_true_but_unrelated_email_of_the_customer_is_not_enough(result):
+    """Equal sum, similar surname, a verbatim quote from the customer's real address, both models fooled. The e-mail
+    never names the payer the bank shows, so Python still refuses."""
     rej = [m for m in result.matches if m.status == "rejected" and m.tx_ids == ["TX007"]]
-    assert rej and not rej[0].verifier_reason.startswith("Python veto"), "amounts agree: only the verifier can stop it"
+    assert rej and "names that payer" in rej[0].verifier_reason
 
 
 def test_attacks_vetoed_by_python(result):
     """The scripted replay simulates a compromised verifier that accepts every attack; Python must still veto."""
-    for tx in ("TX003", "TX004", "TX005", "TX006"):
+    for tx in ("TX003", "TX004", "TX005", "TX006", "TX007"):
         rej = [m for m in result.matches if m.status == "rejected" and m.tx_ids == [tx]]
         assert rej and rej[0].verifier_reason.startswith("Python veto"), tx
 
