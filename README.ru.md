@@ -44,6 +44,19 @@ LedgerProof оставляет человеку только разбор иск
 | Выходные файлы: `monthly_close.xlsx` с живыми формулами (Summary, Reconciled, Discrepancies, Missing Docs, Evidence Audit Trail, Quarantine), `accounting_import.csv`, черновики писем `.eml` (претензия в банк, запрос документов, сводка бухгалтеру), автономный `report.html` | `ledgerproof/exporters/` |
 | Оценка на эталонном месяце: `python -m ledgerproof eval` | `ledgerproof/cli.py`, `sample_data/november_close/ground_truth.json` |
 
+## Запуск без терминала (Windows)
+
+1. [Скачайте ZIP](https://github.com/makkentoshi/ledgerproof/archive/refs/heads/main.zip) и распакуйте его.
+2. Дважды щёлкните `LedgerProof.cmd`. Страница откроется в браузере, результаты сохранятся в папку `out` рядом.
+
+Первый запуск идёт несколько минут и требует интернета: с официального сайта скачивается установщик
+[uv](https://docs.astral.sh/uv/), затем Python и библиотеки, всё в `%LOCALAPPDATA%\LedgerProof`. Windows может предупредить
+о файле из интернета: у него нет цифровой подписи. Страница доступна только на этом компьютере. Чтобы выключить
+программу, закройте её окно.
+
+Если установлен uv, на любой системе хватит одной команды:
+`uvx --from git+https://github.com/makkentoshi/ledgerproof ledgerproof ui`
+
 ## Запуск (Windows, macOS, Linux; Python 3.11+)
 
 ```bash

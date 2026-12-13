@@ -15,7 +15,7 @@ from pathlib import Path
 import streamlit as st
 
 ROOT = Path(__file__).resolve().parent
-if str(ROOT) not in sys.path:
+if (ROOT / "ledgerproof").is_dir() and str(ROOT) not in sys.path:      # a source folder; an installed package is found anyway
     sys.path.insert(0, str(ROOT))
 
 from ledgerproof.agent import has_credentials  # noqa: E402
@@ -26,11 +26,12 @@ from ledgerproof.exporters.eml_drafter import request_text  # noqa: E402
 from ledgerproof.parsers.bank_1c import is_1c_bytes  # noqa: E402
 from ledgerproof.parsers.closing_docs import is_register_bytes  # noqa: E402
 from ledgerproof.parsers.loader import is_statement_file  # noqa: E402
+from ledgerproof.paths import OUT  # noqa: E402
 from ledgerproof.ui_i18n import DEFAULT_LANG, LANGS, tr  # noqa: E402
 from ledgerproof.ui_visuals import ISSUE_STYLE, avatar, cur_chip, icon, is_ocr, src_icon, tile  # noqa: E402
 
 SAMPLE_DIR = ROOT / "sample_data" / "november_close"
-OUT_DIR = ROOT / "out"
+OUT_DIR = OUT
 ASSETS = ROOT / "assets"
 
 # Brand tokens (Figma "LedgerProof — Brand & UI"): sky gradient, white cards, ink pills, lime highlight.

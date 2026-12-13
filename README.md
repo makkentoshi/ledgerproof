@@ -32,6 +32,21 @@ CSV, unsent dispute / document-request email drafts, and an HTML report.
 > animated walkthrough of the November sample. It has no upload and sends nothing anywhere; real closes run locally
 > with the 3 commands below (no API key needed).
 
+## Start without a terminal (Windows)
+
+1. [Download the ZIP](https://github.com/makkentoshi/ledgerproof/archive/refs/heads/main.zip) and unpack it.
+2. Double-click `LedgerProof.cmd`. The page opens in your browser; results are saved to the `out` folder next to it.
+
+The first start needs the internet and takes several minutes: it downloads [uv](https://docs.astral.sh/uv/) from its official site,
+Python and the libraries into `%LOCALAPPDATA%\LedgerProof`. Windows may warn about a file from the internet, the launcher is not
+signed. The page is served to this computer only. Close the window to stop the program.
+
+Any system with uv, one command:
+
+```bash
+uvx --from git+https://github.com/makkentoshi/ledgerproof ledgerproof ui
+```
+
 ## Quickstart (3 commands, no API key needed)
 
 ```bash

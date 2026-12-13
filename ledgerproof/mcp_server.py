@@ -16,10 +16,11 @@ from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
-from .cli import DEFAULT_SAMPLE, ROOT, load_dotenv
+from .cli import DEFAULT_SAMPLE, load_dotenv
 from .cli import close_month as _close_month_engine
 from .exporters import export_all
 from .models import CloseResult
+from .paths import OUT
 
 mcp = FastMCP("ledgerproof")
 _last: dict = {}   # last run: {"result": CloseResult, "out": Path, "folder": Path}
@@ -49,7 +50,7 @@ def close_month(folder: str = "", offline: bool = False, send_scans: bool = Fals
     load_dotenv()
     with contextlib.redirect_stdout(sys.stderr):   # stdout is the MCP channel
         result = _run(src, offline, send_scans)
-        out = ROOT / "out" / f"mcp_{datetime.now():%Y%m%d_%H%M%S}"
+        out = OUT / f"mcp_{datetime.now():%Y%m%d_%H%M%S}"
         paths = export_all(result, out)
     _last.update(result=result, out=out, folder=src)
     txs = result.inputs.statement.transactions if result.inputs.statement else []

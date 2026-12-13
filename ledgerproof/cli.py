@@ -1,5 +1,6 @@
 """python -m ledgerproof run <folder> [--out DIR] [--offline] [--send-scans] [--record]
-python -m ledgerproof eval [<folder> | --all] [--live]"""
+python -m ledgerproof eval [<folder> | --all] [--live]
+python -m ledgerproof ui"""
 
 from __future__ import annotations
 
@@ -14,10 +15,10 @@ from .engine import build_result, run_deterministic
 from .exporters import export_all
 from .models import CloseResult
 from .parsers.loader import load_inputs
+from .paths import ENV_FILE, OUT, SAMPLES
 from .privacy import NAMES_FILE
 
-ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_SAMPLE = ROOT / "sample_data" / "november_close"
+DEFAULT_SAMPLE = SAMPLES / "november_close"
 
 
 def close_month(folder: Path, offline: bool = False, record: bool = False, quiet: bool = False,
@@ -103,7 +104,7 @@ def cmd_run(a) -> int:
     if not folder.is_dir():
         print(f"Folder not found: {folder}", file=sys.stderr)
         return 2
-    out = Path(a.out) if a.out else ROOT / "out" / f"close_{datetime.now():%Y%m%d_%H%M%S}"
+    out = Path(a.out) if a.out else OUT / f"close_{datetime.now():%Y%m%d_%H%M%S}"
     if out.exists() and any(out.iterdir()):
         print(f"Output folder is not empty, choose another: {out}", file=sys.stderr)
         return 2
@@ -183,7 +184,7 @@ def score(result: CloseResult, truth: dict) -> dict:
 
 
 def _edge_cases() -> tuple[int, int]:
-    edge = ROOT / "sample_data" / "edge_cases"
+    edge = SAMPLES / "edge_cases"
     if not edge.is_dir():
         return 0, 0
     from .parsers.bank_csv import parse_statement
@@ -221,7 +222,7 @@ def eval_folder(folder: Path, live: bool = False, trace: Path | None = None) -> 
 
 
 def eval_folders() -> list[Path]:
-    base = ROOT / "sample_data"
+    base = SAMPLES
     months = sorted(p for p in base.iterdir() if p.is_dir() and (p / "ground_truth.json").exists())
     cases = sorted(p for p in (base / "cases").iterdir() if (p / "ground_truth.json").exists()) if (base / "cases").is_dir() else []
     return months + cases
@@ -278,7 +279,7 @@ def cmd_eval(a) -> int:
     return 0 if all_ok and not crashes else 1
 
 
-def load_dotenv(path: Path = ROOT / ".env") -> None:
+def load_dotenv(path: Path = ENV_FILE) -> None:
     """Minimal .env reader (KEY=VALUE lines) so judges can drop in a key without exporting it."""
     import os
     if not path.is_file():
@@ -308,11 +309,17 @@ def main(argv=None) -> int:
     r.add_argument("--trace", help="replay another trace file in the folder, e.g. redteam_trace.json")
     pv = sub.add_parser("preview", help="print the masked data Claude would receive, without sending anything")
     pv.add_argument("folder", nargs="?", default=str(DEFAULT_SAMPLE))
+    ui = sub.add_parser("ui", help="open the web page in the browser (local only)")
+    ui.add_argument("--port", type=int)
+    ui.add_argument("--no-browser", action="store_true")
     ev = sub.add_parser("eval", help="score against ground_truth.json")
     ev.add_argument("folder", nargs="?")
     ev.add_argument("--all", action="store_true", help="every month in sample_data/ plus sample_data/cases/, one table")
     ev.add_argument("--live", action="store_true", help="call Claude instead of replaying the cached trace (costs tokens)")
     a = ap.parse_args(argv)
+    if a.cmd == "ui":
+        from .launcher import run_ui
+        return run_ui(a.port, not a.no_browser)
     return {"run": cmd_run, "preview": cmd_preview, "eval": cmd_eval}[a.cmd](a)
 
 

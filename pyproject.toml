@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "ledgerproof"
+version = "0.2.0"
+description = "Local month-end close for sole proprietors and their accountants: every line proven, every gap named."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+keywords = ["accounting", "reconciliation", "kazakhstan", "1c", "mcp", "claude"]
+# same versions as requirements.txt (checked by tests/test_packaging.py)
+dependencies = [
+    "anthropic==2.16.0",
+    "pydantic==2.14.4",
+    "openpyxl==3.1.5",
+    "pypdf==7.2.0",
+    "mcp==1.30.0",
+    "streamlit==1.68.0",
+]
+
+[project.urls]
+Homepage = "https://ledgerproof.clicki.workers.dev"
+Source = "https://github.com/makkentoshi/ledgerproof"
+
+[project.scripts]
+ledgerproof = "ledgerproof.cli:main"
+ledgerproof-mcp = "ledgerproof.mcp_server:main"
+
+[dependency-groups]
+dev = ["pytest==9.2.0", "fpdf2==2.9.0"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["ledgerproof"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"app.py" = "ledgerproof/_data/app.py"
+"sample_data" = "ledgerproof/_data/sample_data"
+"assets/logo-mark.png" = "ledgerproof/_data/assets/logo-mark.png"
+"assets/landing-hero.jpg" = "ledgerproof/_data/assets/landing-hero.jpg"
+".streamlit/config.toml" = "ledgerproof/_data/.streamlit/config.toml"
+
+[tool.hatch.build.targets.sdist]
+include = ["ledgerproof", "app.py", "sample_data", "assets/logo-mark.png", "assets/landing-hero.jpg",
+           ".streamlit/config.toml", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"]
