@@ -1,2 +1,2 @@
-# cmd.exe misreads batch files with Unix line ends; keep CRLF in clones and in the ZIP
-*.cmd text eol=crlf
+# cmd.exe misreads batch files with Unix line ends: LedgerProof.cmd is stored with CRLF, git must not touch it
+*.cmd -text

@@ -5,24 +5,33 @@ Add to Claude Code:  claude mcp add ledgerproof -- <path-to-python> -m ledgerpro
 
 All money math stays in the engine; the tools return facts with evidence, so the assistant explains
 results instead of recomputing them.
+
+LEDGERPROOF_LOCAL=1 (set by the Claude plugin, see plugin/) removes every path to the network: no API key is
+read, no .env is loaded, and close_month has no options that could call Claude.
 """
 
 from __future__ import annotations
 
 import contextlib
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
+from . import __version__
 from .cli import DEFAULT_SAMPLE, load_dotenv
 from .cli import close_month as _close_month_engine
 from .exporters import export_all
 from .models import CloseResult
 from .paths import OUT
 
+LOCAL_ONLY = os.environ.get("LEDGERPROOF_LOCAL", "") == "1"
+
 mcp = FastMCP("ledgerproof")
+mcp._mcp_server.version = __version__   # otherwise clients see the version of the mcp library
 _last: dict = {}   # last run: {"result": CloseResult, "out": Path, "folder": Path}
 
 
@@ -36,7 +45,13 @@ def _require() -> CloseResult:
     return _last["result"]
 
 
-@mcp.tool()
+def _folder(folder: str) -> Path:
+    """A relative path means the user's project, not the folder the server was started in."""
+    if not folder:
+        return DEFAULT_SAMPLE
+    return Path(os.environ.get("CLAUDE_PROJECT_DIR") or ".") / Path(folder).expanduser()
+
+
 def close_month(folder: str = "", offline: bool = False, send_scans: bool = False) -> dict:
     """Close a month: reconcile the bank statement in `folder` (a *.csv/*.xlsx statement or a 1C exchange *.txt, invoices/, emails/,
     optional fx_rates.csv) against invoices, receipts and supplier emails. Empty folder = bundled November sample.
@@ -44,10 +59,13 @@ def close_month(folder: str = "", offline: bool = False, send_scans: bool = Fals
     Returns the balance state, counts, issues and paths to the generated XLSX/CSV/drafts/HTML.
     Set offline=True to never call Claude (replays the cached verified trace if one exists).
     send_scans=True lets unmasked pictures of scans go to Claude vision: only when the user explicitly asks."""
-    src = Path(folder).expanduser() if folder else DEFAULT_SAMPLE
+    src = _folder(folder)
     if not src.is_dir():
         return {"error": f"Folder not found: {src}"}
-    load_dotenv()
+    if LOCAL_ONLY:
+        offline, send_scans = True, False
+    else:
+        load_dotenv()
     with contextlib.redirect_stdout(sys.stderr):   # stdout is the MCP channel
         result = _run(src, offline, send_scans)
         out = OUT / f"mcp_{datetime.now():%Y%m%d_%H%M%S}"
@@ -80,7 +98,22 @@ def _run(src: Path, offline: bool, send_scans: bool = False) -> CloseResult:
     return _close_month_engine(src, offline=offline, quiet=True, send_scans=send_scans)
 
 
-@mcp.tool()
+def close_month_local(folder: str = "") -> dict:
+    """Close a month on this computer: reconcile the bank statement in `folder` (*.csv, *.xlsx or a 1C exchange *.txt)
+    with invoices and receipts (invoices/), supplier emails (emails/*.eml), optional fx_rates.csv and, for Kazakhstan,
+    ESF / AVR documents (esf/). Empty folder = bundled sample month. Input files are never changed; the report, Excel,
+    CSV and unsent drafts are written to a new folder under ~/LedgerProof/out. Makes no network requests.
+    Returns the balance state, counts, issues and paths to the files."""
+    return close_month(folder)
+
+
+_READ = dict(readOnlyHint=True, openWorldHint=False)
+_WRITE = dict(readOnlyHint=False, destructiveHint=False, idempotentHint=False)   # only adds a new results folder
+mcp.add_tool(close_month_local if LOCAL_ONLY else close_month, name="close_month", title="Close a month",
+             annotations=ToolAnnotations(title="Close a month", openWorldHint=not LOCAL_ONLY, **_WRITE))
+
+
+@mcp.tool(title="Explain a bank transaction", annotations=ToolAnnotations(title="Explain a bank transaction", **_READ))
 def explain_transaction(tx_id: str) -> dict:
     """Explain one bank transaction from the last close: status, linked documents, match kind,
     the verifier's reason and the evidence lines (file + line + quote)."""
@@ -100,18 +133,17 @@ def explain_transaction(tx_id: str) -> dict:
     }
 
 
-@mcp.tool()
+@mcp.tool(title="List issues of the month", annotations=ToolAnnotations(title="List issues of the month", **_READ))
 def list_issues(kind: str = "") -> list[dict]:
     """List problems found in the last close (duplicate_charge, missing_document, unmatched_income,
-    unpaid_document,
-    quarantine, amount_mismatch). Filter by `kind` or leave empty for all."""
+    unpaid_document, quarantine, amount_mismatch, no_closing_document). Filter by `kind` or leave empty for all."""
     r = _require()
     return [{"kind": i.kind, "tx": i.tx_ids, "docs": i.doc_ids, "amount": str(i.amount), "message": i.message,
              "evidence": [_ev(e) for e in i.evidence]}
             for i in r.issues if not kind or i.kind == kind]
 
 
-@mcp.tool()
+@mcp.tool(title="List prepared drafts", annotations=ToolAnnotations(title="List prepared drafts", **_READ))
 def list_drafts() -> list[dict]:
     """Prepared but unsent email drafts from the last close (bank dispute, document requests, accountant summary).
     Returns file paths and subjects; the user opens and sends them — nothing is sent automatically."""

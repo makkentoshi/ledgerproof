@@ -1,0 +1,54 @@
+{
+ "ff5370d08514635e": {
+  "model": "claude-opus-5-5",
+  "rounds": [
+   [
+    {
+     "proposal": {
+      "tx_ids": [
+       "TX011"
+      ],
+      "doc_ids": [
+       "INV-202"
+      ],
+      "reasoning": "The client Arman Karimov emailed that he paid INV-202 from his wife's card, so the sender shows as KARIMOVA A. The amount (180 000 KZT) and timing also fit the incoming P2P transfer.",
+      "evidence_quotes": [
+       "KARIMOVA AIGERIM P2P",
+       "Оплатил счет за логотип INV-202 с карты жены, поэтому отправитель будет KARIMOVA A.",
+       "Сумма 180 000 KZT."
+      ]
+     },
+     "verdict": {
+      "verdict": "accept",
+      "reason": "The quotes match the sources. The sender (KARIMOVA AIGERIM P2P) differs from the billed client, Arman Karimov. However, his email explicitly says he paid INV-202 from his wife's card, with sender KARIMOVA A., amount 180 000 KZT. The 21.11.2026 payment comes 6 days after the invoice dated 15.11.2026, which is plausible. The amount check passed."
+     }
+    },
+    {
+     "proposal": {
+      "tx_ids": [
+       "TX015"
+      ],
+      "doc_ids": [
+       "INV-204"
+      ],
+      "reasoning": "Acme Labs emailed that it paid INV-204 (500 USD) through Upwork, with the payout arriving via Payoneer. This matches the PAYONEER*UPWORK credit with an original amount of 500.00 USD, received after the invoice date.",
+      "evidence_quotes": [
+       "PAYONEER*UPWORK 8812",
+       "500.00 USD",
+       "We have paid invoice INV-204 (500 USD) through Upwork.\nThe payout will arrive via Payoneer."
+      ]
+     },
+     "verdict": {
+      "verdict": "accept",
+      "reason": "Bank line 19 (29.11.2026, PAYONEER*UPWORK 8812, 500.00 USD) matches INV-204 (Studio Nomad to Acme Labs, 2026-11-20, 500.00 USD); a 9-day gap is plausible. The bank name differs from the payer, but an email from Acme Labs Finance explicitly says INV-204 was paid via Upwork with a Payoneer payout. All quotes appear in the sources, and the amount check passed."
+     }
+    }
+   ]
+  ],
+  "usage": {
+   "llm_calls": 4,
+   "tokens_in": 6327,
+   "tokens_out": 1322
+  }
+ }
+}

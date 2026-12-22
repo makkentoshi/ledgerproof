@@ -1,0 +1,12 @@
+{
+  "name": "ledgerproof",
+  "owner": { "name": "Team CLICKI", "url": "https://github.com/makkentoshi" },
+  "metadata": { "description": "LedgerProof: month-end close with evidence for every line" },
+  "plugins": [
+    {
+      "name": "ledgerproof",
+      "source": "./plugin",
+      "description": "Close a month on your computer: bank statement against invoices, receipts and supplier emails."
+    }
+  ]
+}

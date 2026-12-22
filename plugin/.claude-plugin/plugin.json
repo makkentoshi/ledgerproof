@@ -1,0 +1,10 @@
+{
+  "name": "ledgerproof",
+  "version": "0.2.0",
+  "description": "Close a month on your computer: match a bank statement with invoices, receipts and supplier emails, find duplicates and missing documents, with evidence for every line.",
+  "author": { "name": "Team CLICKI", "url": "https://github.com/makkentoshi" },
+  "homepage": "https://ledgerproof.clicki.workers.dev",
+  "repository": "https://github.com/makkentoshi/ledgerproof",
+  "license": "MIT",
+  "keywords": ["accounting", "bookkeeping", "reconciliation", "month-end-close", "invoices", "bank-statement", "kazakhstan", "1c"]
+}

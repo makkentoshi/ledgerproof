@@ -48,6 +48,18 @@ Any system with uv, one command:
 uvx --from git+https://github.com/makkentoshi/ledgerproof ledgerproof ui
 ```
 
+## Claude plugin
+
+In Claude Code, with [uv](https://docs.astral.sh/uv/) and Python 3.11+ installed:
+
+```
+/plugin marketplace add makkentoshi/ledgerproof
+/plugin install ledgerproof@ledgerproof
+```
+
+Then ask: "Close the LedgerProof sample month". The plugin makes no network requests and uses no API key; what it reads, writes
+and shows to Claude is listed in [`plugin/README.md`](plugin/README.md).
+
 ## Quickstart (3 commands, no API key needed)
 
 ```bash
@@ -67,8 +79,7 @@ Another model: `LEDGERPROOF_MODEL=claude-sonnet-5-6` or `claude-opus-5-6` (the l
 `python scripts/benchmark_models.py` compares them, by default on recorded answers without network or cost.
 
 Also: `python -m pytest -q` (tests) · `streamlit run app.py` (web UI, EN / RU / KZ) ·
-`claude mcp add ledgerproof -- python -m ledgerproof.mcp_server` (use it from Claude Code / Claude Desktop;
-activate the venv first — `.mcp.json` calls plain `python`).
+`.mcp.json` gives the MCP server to Claude Code opened in this folder (needs uv).
 Without `ANTHROPIC_API_KEY` everything runs offline and replays a verified Claude trace, clearly labelled
 `OFFLINE / CACHED TRACE`. Put a key in `.env` (see `.env.example`) for the live proposer + verifier.
 
@@ -292,6 +303,7 @@ The same months were recorded live twice with identical outcomes; the recorded t
 | `ledgerproof/exporters/` | XLSX with live formulas, accounting CSV, `.eml` drafts, HTML report |
 | `ledgerproof/cli.py` | `run`, `eval`, `eval --all` |
 | `ledgerproof/mcp_server.py` | MCP tools for Claude Code / Desktop |
+| `plugin/` | Claude plugin; its copy of the engine is built by `scripts/build_plugin.py` |
 | `app.py` | Streamlit UI (EN / RU / KZ) with the agent verification trace |
 | `scripts/` | deterministic generators for every dataset |
 | `tests/` | parsers, exporters, UI, MCP, competitor cases, adversarial and veto tests |
