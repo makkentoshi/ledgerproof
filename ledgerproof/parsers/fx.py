@@ -20,7 +20,7 @@ def load_fx_rates(path: Path) -> dict[tuple[date, str], Decimal]:
         if len(row) < 3:
             continue
         try:
-            rates[(parse_date(row[0]), row[1].strip().upper())] = parse_amount(row[2])
+            rates[(parse_date(row[0]), row[1].strip().upper())] = parse_amount(row[2], machine=True)
         except ValueError:
             continue  # header or bad row
     return rates

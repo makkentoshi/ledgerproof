@@ -11,8 +11,11 @@ KNOWN_CURRENCIES = {"KZT", "USD", "EUR", "RUB", "GBP", "CNY", "TRY", "AED", "KGS
 _WS = re.compile(r"[\s   ]+")
 
 
-def parse_amount(text: str) -> Decimal:
-    """Parse '-1 450 000,00', '+450 000.00', '1,234.50' ... into Decimal. Raises ValueError."""
+def parse_amount(text: str, machine: bool = False) -> Decimal:
+    """Parse '-1 450 000,00', '+450 000.00', '1,234.50' ... into Decimal. Raises ValueError.
+
+    Money has at most two decimals here, so '1,500' and '12.500' are 1500 and 12500. machine=True is for formats where
+    a lone separator is always the decimal point (FX tables, XML, 1C): there '502.125' stays 502.125."""
     s = _WS.sub("", text or "")
     s = s.replace("−", "-").replace("–", "-").replace("—", "-")
     if not s:
@@ -30,10 +33,16 @@ def parse_amount(text: str) -> Decimal:
         dec = "," if s.rfind(",") > s.rfind(".") else "."
         thou = "." if dec == "," else ","
         s = s.replace(thou, "").replace(dec, ".")
-    elif "," in s:
-        s = s.replace(",", "") if s.count(",") > 1 else s.replace(",", ".")
-    elif s.count(".") > 1:
-        s = s.replace(".", "")
+    elif "," in s or "." in s:
+        sep = "," if "," in s else "."
+        if s.count(sep) > 1:
+            if len(s.rsplit(sep, 1)[1]) != 3:        # '05.12.2026' is a date, not five million
+                raise ValueError(f"bad amount {text!r}")
+            s = s.replace(sep, "")
+        elif not machine and re.fullmatch(r"[1-9]\d{0,2}[.,]\d{3}", s):
+            s = s.replace(sep, "")
+        else:
+            s = s.replace(sep, ".")
     try:
         value = Decimal(s)
     except InvalidOperation as exc:

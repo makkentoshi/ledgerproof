@@ -17,6 +17,22 @@ ADJ_RE = re.compile(
     r"(?<!\w)(?:reduced\s+to|lowered\s+to|снижа\w*\s+до|снижен\w*\s+до|уменьш\w*\s+до|до|to)(?!\w)\s*"
     r"(\d[\d\s ]*(?:[.,]\d{1,2})?)\s*(KZT|USD|EUR|RUB|GBP|CNY)\b", re.I)
 
+# The sentence must state a finished change. A refusal, a condition, a request or a maximum is left to a human.
+_CHANGE_RE = re.compile(r"reduc|lower|decreas|discount|adjust|revis|chang|correct|сниж|сниз|уменьш|скид|скорректир|пересчит|"
+                        r"измен|төмендет|азайт|жеңілдік", re.I)
+_DOUBT_RE = re.compile(
+    r"(?<!\w)(?:not|never|cannot|\w+n['’]t|if|unless|may(?!\s+\d)|might|could|would|should|propos\w+|requesting|ask(?:ing)?|"
+    r"up\s+to|maximum|possib\w+|не|нет|нельзя|если|возможн\w*|может|можем|можно|могли|мог|могут|предлага\w+|просим|просит|"
+    r"просьба|прошу|хот(?:им|ел\w*)|максимум|при\s+условии|скидк\w*\s+до|discounts?\s+to|егер|мүмкін|емес)(?!\w)|\?\s*$", re.I)
+
+
+def doubt_about(sentence: str) -> str:
+    """Why this sentence is not a clear agreement on a new amount; '' when it is."""
+    m = _DOUBT_RE.search(sentence)
+    if m:
+        return f"the wording is not a firm agreement ({m.group(0).strip()!r})"
+    return "" if _CHANGE_RE.search(sentence) else "the email does not say that the amount was changed"
+
 
 def _sentences(text: str) -> list[str]:
     parts = re.split(r"(?<=[.!?])\s+|\n+", text)
@@ -75,5 +91,5 @@ def parse_emails(folder: Path, known_numbers: set[str] | None = None) -> tuple[l
             adjs.append(Adjustment(
                 doc_number=invs.pop(), new_amount=new_amount, currency=am.group(2).upper(),
                 reason=f"Amount changed by email from {sender}: {subject}",
-                evidence=Evidence(rel, "body", sent)))
+                evidence=Evidence(rel, "body", sent), doubt=doubt_about(sent)))
     return msgs, adjs, q

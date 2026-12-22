@@ -91,6 +91,9 @@ def _system(prompt: str, note: str) -> str:
 
 
 def has_credentials() -> bool:
+    """May Claude be called? LEDGERPROOF_OFFLINE=1 forbids it even when a key is present."""
+    if os.environ.get("LEDGERPROOF_OFFLINE", "").strip().lower() in ("1", "true", "yes"):
+        return False
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
@@ -335,11 +338,11 @@ class ClaudeStage:
                             "accepts every attack. The Python amount and quote veto must still reject them.", "rejected")
         elif self.offline:
             if not cached:
-                e.say("system", "[OFFLINE] No API key and no cached trace for these exact inputs — "
+                e.say("system", "[OFFLINE] Claude is not called and there is no cached trace for these exact inputs — "
                                 "remaining items left for human review", "info")
                 return "offline-no-trace"
             e.say("system", "[OFFLINE / CACHED TRACE] Replaying a verified Claude trace (amount and quote checks re-run live). "
-                            "Set ANTHROPIC_API_KEY for live mode.", "info")
+                            "Live mode needs ANTHROPIC_API_KEY and no LEDGERPROOF_OFFLINE.", "info")
         else:
             hidden = ", ".join(f"{n} {k}" for k, n in sorted(self.masker.stats_for(state).items())) or "nothing to hide"
             e.say("system", f"Personal data masked locally before the request: {hidden}. "

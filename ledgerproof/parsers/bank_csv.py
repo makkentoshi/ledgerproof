@@ -55,6 +55,9 @@ OPENING_RE = re.compile(r"входящ\w*\s+остаток|остаток\s+на
                         r"opening\s+balance|beginning\s+balance", re.I)
 CLOSING_RE = re.compile(r"исходящ\w*\s+остаток|остаток\s+на\s+конец|сальдо\s+на\s+конец|баланс\s+на\s+конец|"
                         r"closing\s+balance|ending\s+balance", re.I)
+# A dated row is a balance only when the cell says nothing else: "Closing balance of INV-77" is a payment purpose.
+BALANCE_ONLY_RE = re.compile(rf"\s*(?:{OPENING_RE.pattern}|{CLOSING_RE.pattern})(?:\s+(?:на|on|as\s+of))?[\s\d.,:/()+−–-]*"
+                             r"(?:[A-Z]{3}|₸|тг\.?|тенге)?[\s)]*", re.I)
 TOTALS_RE = re.compile(r"^\s*(итого|всего|итоги|total|totals|оборот)", re.I)
 CUR_LABEL_RE = re.compile(r"^\s*валюта(?:\s+сч[её]та)?\s*[:：]?\s*(.*)$", re.I)
 AMOUNT_AFTER_COLON = re.compile(r"[:：=]\s*([-+−–]?\s*\d[\d\s  .,]*\d|\d)")
@@ -178,6 +181,32 @@ def _find_balance(cells: list[Any], amount_idx: int | None) -> tuple[str, Decima
     return None
 
 
+def _balance_rows(rows: list, first: int, header: dict[str, int]) -> set[int]:
+    """Indexes of the table rows that state a balance. The purpose text is written by third parties, so a row with a
+    date is a balance only if its text is nothing but the label, it is the first or last row of the table, and the
+    statement does not state that balance anywhere else. Every other dated row is an operation."""
+    date_i, amount_i = header["date"], header.get("amount")
+    plain: set[int] = set()
+    dated: list[tuple[int, str]] = []
+    stated = {b[0] for _, cells, _r in rows[:first] if (b := _find_balance(cells, None)) and b[1] is not None}
+    body = [i for i in range(first + 1, len(rows)) if not _is_blank_row(rows[i][1])]
+    for i in body:
+        cells = rows[i][1]
+        bal = _find_balance(cells, amount_i)
+        if not bal:
+            continue
+        date_t = cell_text(cells[date_i]) if date_i < len(cells) else ""
+        if not date_t or OPENING_RE.search(date_t) or CLOSING_RE.search(date_t):
+            plain.add(i)
+            stated.add(bal[0])
+        elif any(BALANCE_ONLY_RE.fullmatch(cell_text(c)) for c in cells):
+            dated.append((i, bal[0]))
+    operations = [i for i in body if i not in plain]
+    ends = {operations[0], operations[-1]} if operations else set()
+    kinds = [k for _, k in dated]
+    return plain | {i for i, k in dated if i in ends and k not in stated and kinds.count(k) == 1}
+
+
 def _find_currency(cells: list[Any]) -> str | None:
     for i, c in enumerate(cells):
         m = CUR_LABEL_RE.match(cell_text(c))
@@ -215,6 +244,7 @@ def parse_table(name: str, rows: list[tuple[str, list[Any], str | None]], lenien
     opening = closing = None
     account_cur: str | None = None
     two_cols = "credit" in header or "debit" in header
+    balance_rows = _balance_rows(rows, hdr_i, header)
 
     def cell(cells: list[Any], key: str) -> Any:
         i = header.get(key)
@@ -250,7 +280,7 @@ def parse_table(name: str, rows: list[tuple[str, list[Any], str | None]], lenien
         if is_header(header_map(cells)):    # repeated header (page break in the export)
             continue
 
-        bal = _find_balance(cells, header.get("amount"))
+        bal = _find_balance(cells, header.get("amount")) if hi in balance_rows else None
         if bal:
             kind, val = bal
             if val is None:
@@ -272,6 +302,7 @@ def parse_table(name: str, rows: list[tuple[str, list[Any], str | None]], lenien
 
         date_t = cell_text(cell(cells, "date"))
         amount_t = ""
+        amount: Decimal | None = None
         try:
             try:
                 day = to_date(cell(cells, "date"))
@@ -319,12 +350,12 @@ def parse_table(name: str, rows: list[tuple[str, list[Any], str | None]], lenien
                 try:        # best effort: keep the signed amount so the balance gap can be attributed to this row
                     cr, db = _amount_cells(cell(cells, "credit"), cell(cells, "debit"), loc_ok=True) if two_cols else (None, None)
                     a = abs(cr) if cr else (-abs(db) if db else (to_decimal(cell(cells, "amount")) if "amount" in header else None))
-                    amount_t = format(a, "f") if a is not None else ""
+                    amount, amount_t = a, format(a, "f") if a is not None else ""
                 except ValueError:
                     amount_t = " / ".join(cell_text(cell(cells, k)) for k in ("amount", "credit", "debit")
                                           if cell_text(cell(cells, k)))
             raw = line if (line is not None and not two_cols) else canonical_raw(cells, date_t, amount_t)
-            q.append(QuarantineItem(name, loc, str(exc), raw))
+            q.append(QuarantineItem(name, loc, str(exc), raw, amount))
             continue
 
         purpose, cp, knp = (cell_text(cell(cells, k)) for k in ("desc", "cp", "knp"))

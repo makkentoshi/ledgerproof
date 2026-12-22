@@ -59,7 +59,7 @@ def _same(key: str, a: str, b: str) -> bool:
     if a == b:
         return True
     try:
-        return key in (_IN, _OUT, _SUM) and parse_amount(a) == parse_amount(b)      # 100000 and 100000.00
+        return key in (_IN, _OUT, _SUM) and parse_amount(a, machine=True) == parse_amount(b, machine=True)      # 100000 and 100000.00
     except ValueError:
         return False
 
@@ -136,7 +136,7 @@ def _read_sections(text: str) -> tuple[_Section, list[_Section], list[tuple[_Sec
 
 
 def _money(text: str) -> Decimal | None:
-    return parse_amount(text) if text.strip() else None
+    return parse_amount(text, machine=True) if text.strip() else None
 
 
 def _account(text: str) -> str:
@@ -270,7 +270,7 @@ def parse_1c(path: Path) -> tuple[Statement | None, list[QuarantineItem]]:
             # the signed amount stays second, so a balance gap can be attributed to this document
             raw = "\t".join([day_text or "—", format(amount, "f") if amount is not None else "—",
                              d.first(_PAYER_NAME), d.first(_PAYEE_NAME), _purpose(d)])
-            q.append(QuarantineItem(name, loc, str(exc), raw))
+            q.append(QuarantineItem(name, loc, str(exc), raw, amount))
             continue
         if d.fields.get(_IN) or d.fields.get(_OUT):
             # a reversal (negative sum) is booked by the bank in its own column

@@ -19,16 +19,20 @@ INTERNAL_PATTERNS = [
     # bank-fee wording only: a supplier invoice "за обслуживание сервера" must NOT be hidden as internal
     r"комисси[яи] банка", r"bank fee", r"^\s*service fee",
     r"(комисси\w*|плата) за (обслуживани\w*|ведение) (сч[её]т|карт|пакет)", r"обслуживани\w* (сч[её]та|карты|пакета)",
-    r"собственн\w* (счет|депозит)", r"перевод на собственн", r"own account", r"между своими",
+    r"собственн\w* (счет|депозит)", r"перевод на собственн", r"\bown accounts?\b", r"между своими",
 ]
 # Wording of a transfer between the owner's own accounts (used only to pair two of OUR statements)
-TRANSFER_PATTERNS = [r"перев\w*", r"transfer", r"пополнени\w*", r"аударым", r"аудару", r"own account",
+TRANSFER_PATTERNS = [r"перев\w*", r"transfer", r"пополнени\w*", r"аударым", r"аудару", r"\bown accounts?\b",
                      r"собственн\w*", r"между сво\w*", r"(со|на) сво\w* (сч[её]т|карт)", r"с карты на карту",
                      r"card to card", r"top[- ]?up"]
 TRANSFER_DAYS = 3
 # Kazakhstan sole-proprietor taxes and social payments: paid to the state, no supplier document needed
 TAX_PATTERNS = [r"\bопв\b", r"\bво\s?смс\b", r"\bвосмс\b", r"\bсо\b.*социальн", r"социальн\w* отчислен",
                 r"пенсионн\w* взнос", r"\bипн\b", r"индивидуальн\w* подоходн", r"\bкбк\b", r"\bкнп\s*9\d\d\b"]
+# ...unless the text names a supplier: "ТОО БухСервис консультация по ИПН" is a service, not a tax payment
+_TAX_CODE_RE = re.compile(r"\bкбк\b|\bкнп\s*9\d\d\b")
+_NOT_TAX_RE = re.compile(r"^\W*(?:тоо|too|llp|ltd|llc)\b|консультац|услуг|бухгалтер|обучени|семинар|\bкурс|сопровожден|consult|"
+                         r"accounting|training")
 
 _TRANSLIT = str.maketrans({
     "а": "a", "б": "b", "в": "v", "г": "g", "д": "d", "е": "e", "ё": "e", "ж": "zh", "з": "z",
@@ -55,8 +59,26 @@ def name_tokens(text: str) -> set[str]:
     return {w for w in t.split() if len(w) >= 3 and w not in _STOP and not w.isdigit()}
 
 
-def names_match(a: str, b: str) -> bool:
-    return bool(name_tokens(a) & name_tokens(b))
+_INITIAL_RE = re.compile(r"([^\W\d_]{3,})\s+([^\W\d_])\.")
+
+
+def _initials(text: str) -> dict[str, str]:
+    """'ИП Ахметов Д.' -> {'ahmetov': 'd'}"""
+    return {t: m.group(2).lower().translate(_TRANSLIT)[:1] for m in _INITIAL_RE.finditer(text)
+            for t in name_tokens(m.group(1))}
+
+
+def names_match(text: str, name: str) -> bool:
+    """Does the bank text name this counterparty? One shared word is not enough when both sides also have words of
+    their own: 'Ахметов Данияр' is not 'Ахметов Айдар', 'Digital Hub' is not 'Digital Ocean'."""
+    a, b = name_tokens(text), name_tokens(name)
+    both = a & b
+    ia, ib = _initials(text), _initials(name)
+    for word in both & ia.keys():         # 'Ахметов А.' is 'Ахметов Айдар' and is not 'Ахметов Данияр'
+        known = {ib[word]} if word in ib else {w[0] for w in b - both}
+        if known:
+            return ia[word] in known
+    return bool(both) and (both == a or both == b or (len(both) >= 2 and len(both) * 2 > len(b)))
 
 
 # Generic mailbox / mail-host words: never evidence that a sender is a specific counterparty.
@@ -77,14 +99,52 @@ def sender_tokens(sender: str) -> set[str]:
     return name_tokens(parts) - _MAIL_STOP
 
 
+# Mail services anyone can register at: the domain says nothing about who writes.
+_PUBLIC_MAIL = {"mail", "gmail", "googlemail", "yandex", "ya", "outlook", "hotmail", "live", "msn", "yahoo", "icloud", "me",
+                "inbox", "list", "bk", "internet", "rambler", "proton", "protonmail", "aol", "gmx", "zoho", "tutanota"}
+_SECOND_LEVEL = {"com", "co", "org", "net", "gov", "edu", "ac"}
+_LEGAL_FORMS = {"too", "tov", "ao", "llc", "ltd", "llp", "inc", "gmbh", "sarl", "corp", "co", "limited"}
+
+
+def _domain_name(sender: str) -> str:
+    """'x@pay.almaprint.com.kz' -> 'almaprint': the part somebody had to register; subdomains are free text."""
+    parts = parseaddr(sender or "")[1].lower().rpartition("@")[2].split(".")
+    if len(parts) < 2:
+        return ""
+    return parts[-3] if len(parts) > 2 and parts[-2] in _SECOND_LEVEL else parts[-2]
+
+
+def _fold(word: str) -> str:
+    """One spelling for the usual variants: stroi / stroy, servis / service."""
+    return word.replace("y", "i").replace("ce", "s")
+
+
+def _words(name: str) -> list[str]:
+    return re.sub(r"[^a-z0-9]+", " ", name.lower().translate(_TRANSLIT)).split()
+
+
 def sender_matches(sender: str, doc: Document) -> bool:
-    """Does this email come from the document's vendor or counterparty?"""
-    toks = sender_tokens(sender)
-    names = name_tokens(doc.vendor) | name_tokens(doc.counterparty)
-    if toks & names:
-        return True
-    # addresses glue words together: finance@acmelabs.io -> "acmelabs" contains "acme"
-    return any(len(n) >= 4 and any(n in t for t in toks) for n in names)
+    """Does this email come from the document's vendor or counterparty?
+
+    A company is recognised by its own domain (almaprint.kz for "TOO Alma Print"): the mailbox name before @ is chosen
+    by the sender and proves nothing. A person may write from a public mail service when the mailbox holds the whole
+    name (serikov@mail.kz for "IP Serikov A."). A From header can be forged, so this is a filter, not a proof."""
+    domain = _domain_name(sender)
+    if not domain:
+        return False
+    for name in {doc.vendor, doc.counterparty} - {""}:
+        words = _words(name)
+        if domain in _PUBLIC_MAIL:
+            wanted = name_tokens(name)
+            if wanted and not _LEGAL_FORMS & set(words) and wanted <= sender_tokens(sender):
+                return True
+            continue
+        words = [_fold(w) for w in words if w not in _LEGAL_FORMS and w != "ip"]
+        label = _fold(re.sub(r"[^a-z0-9]", "", domain))
+        # "qazaqpack" for "Qazaq Packaging", "amazon" for "Amazon Web Services": whole first word, then in order
+        if words and len(label) >= max(3, len(words[0])) and "".join(words).startswith(label):
+            return True
+    return False
 
 
 def is_internal(tx: Transaction) -> bool:
@@ -92,7 +152,7 @@ def is_internal(tx: Transaction) -> bool:
     return any(re.search(p, d) for p in INTERNAL_PATTERNS)
 
 
-_OWN_RE = re.compile(r"свою|своими|свой|собственн|own account|between own|между сво|өз шот", re.I)
+_OWN_RE = re.compile(r"свою|своими|свой|собственн|\bown accounts?\b|between own|между сво|өз шот", re.I)
 
 
 def is_own_wording(tx: Transaction) -> bool:
@@ -107,7 +167,28 @@ def is_transfer_wording(tx: Transaction) -> bool:
 
 def is_tax(tx: Transaction) -> bool:
     d = tx.description.lower()
+    if _NOT_TAX_RE.search(d) and not _TAX_CODE_RE.search(d):
+        return False
     return any(re.search(p, d) for p in TAX_PATTERNS)
+
+
+_DEAL_RE = re.compile(r"(?<!\w)(?:тоо|ип|ао|too|llp|llc|ltd|inc|gmbh)(?!\w)|услуг|товар|договор|invoice|(?<!\w)inv-?\d|"
+                      r"по сч[её]ту|сч[её]т на оплату|(?<!\w)(?:за|for) \w", re.I)
+
+
+def is_deal_wording(tx: Transaction) -> bool:
+    """The text names a company, a contract or what was bought: a customer or supplier, not an own transfer."""
+    return not is_own_wording(tx) and bool(_DEAL_RE.search(tx.description))
+
+
+_REF_RE = re.compile(r"(?:\binv(?:oice)?|\bсч[её]т\w*|\bдоговор\w*|\bакт\w*|\bзаказ\w*|\border|\bbill|№)(?:\s+на\s+оплату)?"
+                     r"\s*(?:№|no\.?|#|:|-)?\s*([a-zа-я]{0,6}[-/]?\d[\w/-]*)|\b([a-zа-я]{2,6}-\d[\w/-]*)", re.I)
+
+
+def other_document_named(a: str, b: str) -> bool:
+    """Both texts name a document number and the numbers differ: two purchases, not one charge taken twice."""
+    x, y = ({(m.group(1) or m.group(2)).upper().lstrip("-/") for m in _REF_RE.finditer(s)} for s in (a, b))
+    return bool(x and y and not x & y)
 
 
 def mentions_doc(description: str, number: str) -> bool:
@@ -256,11 +337,14 @@ class Engine:
                 why = (f"Amount change for {d.id} ignored: new amount {a.new_amount} {a.currency} "
                        f"is {'higher than original' if a.new_amount > d.amount else 'not positive'} "
                        f"({d.amount} {d.currency})")
+            elif a.doubt:
+                why = (f"Amount change for {d.id} not applied: {a.doubt}. If {a.new_amount} {a.currency} was agreed, "
+                       "please confirm it with the counterparty")
             else:
                 self.effective[d.id] = a.new_amount
                 self.adj_evidence[d.id] = a.evidence
                 self.say("engine", f"Adjustment from email: {d.id} {d.amount} -> {a.new_amount} {a.currency} "
-                                   f"({a.evidence.file}, sender verified as counterparty)")
+                                   f"({a.evidence.file}, sender address belongs to the counterparty)")
                 continue
             self.issues.append(Issue("amount_mismatch", [], [d.id], why, [a.evidence]))
             self.say("engine", why, "rejected")
@@ -279,6 +363,7 @@ class Engine:
                 if (b.amount <= 0 or b.status is not None or self.acct.get(b.id) is self.acct.get(a.id)
                         or self.cur_of(a) != self.cur_of(b) or q(b.amount) != q(-a.amount)
                         or abs((b.date - a.date).days) > TRANSFER_DAYS
+                        or is_deal_wording(a) or is_deal_wording(b)
                         # "Перевод ТОО Альфа за услуги" is a supplier payment, not an own transfer: require
                         # own-account wording on one side, or transfer wording on both sides
                         or not (is_own_wording(a) or is_own_wording(b)
@@ -345,6 +430,7 @@ class Engine:
                 continue
             for o in matched:
                 if (o.amount == t.amount and name_tokens(o.description) == name_tokens(t.description)
+                        and not other_document_named(o.description, t.description)
                         and abs((o.date - t.date).days) <= 2 and self.acct.get(o.id) is self.acct.get(t.id)):
                     t.status = "duplicate"
                     t.note = f"repeat of charge {o.id}"
@@ -451,6 +537,7 @@ class Engine:
                 same_name = (name_tokens(o.description) == name_tokens(t.description) and (
                     name_tokens(t.description) or o.description.strip().casefold() == t.description.strip().casefold()))
                 if (o.amount == t.amount and same_name and abs((o.date - t.date).days) <= 2
+                        and not other_document_named(o.description, t.description)
                         and self.acct.get(o.id) is self.acct.get(t.id)):
                     t.note = t.note or f"possible repeat of charge {o.id} — check"
                     self.issues.append(Issue(
@@ -539,17 +626,22 @@ class Engine:
         diff = q(st.opening_balance + total - st.closing_balance)
         self.say("system", f"{label}Balance invariant: {st.opening_balance} + ({q(total)}) − {st.closing_balance} = {diff}",
                  "verified" if diff == 0 else "rejected")
+        rows = [(qi, qi.amount if qi.amount is not None else _amount_in_raw(qi.raw))
+                for qi in self.inp.quarantine if qi.file == st.file]
+        rows = [(qi, amt) for qi, amt in rows if amt]
+        lines = [f"{qi.locator} ({amt})" for qi, amt in rows]
+        quarantined = sum((amt for _, amt in rows), Decimal("0"))
         if diff == 0 and statuses_ok:
-            return diff, "verified", True
+            if not (any(amt > 0 for _, amt in rows) and any(amt < 0 for _, amt in rows)):
+                return diff, "verified", True
+            # money in and money out are both unread: they can cancel out, so 0.00 does not prove the month is complete
+            self.issues.append(Issue("amount_mismatch", [], [],
+                                     f"{label}Month not closed: the balance is 0.00, but unread rows can cancel each other out: "
+                                     f"{', '.join(lines)}. Review them manually.", amount=Decimal("0")))
+            self.say("system", f"{label}Balance is 0.00, but quarantined rows {', '.join(lines)} may cancel out — "
+                               "manual review needed", "rejected")
+            return diff, "explained", True
         # A gap is acceptable only if it is exactly the amount of statement rows we quarantined.
-        quarantined = Decimal("0")
-        lines = []
-        for qi in self.inp.quarantine:
-            if qi.file == st.file:
-                amt = _amount_in_raw(qi.raw)
-                if amt is not None:
-                    quarantined += amt
-                    lines.append(f"{qi.locator} ({amt})")
         if lines and q(diff + quarantined) == 0:
             self.issues.append(Issue("amount_mismatch", [], [],
                                      f"{label}Month not closed: difference {diff} is fully explained by quarantined rows: "

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 from pathlib import Path
 
 from ..models import Document, Evidence, QuarantineItem
 from . import ocr
-from .common import parse_amount, parse_date
+from .common import KNOWN_CURRENCIES, parse_amount, parse_date
 
 DEFAULT_BUSINESS = "Studio Nomad"
 SUPPORTED_EXT = {".pdf", ".txt"} | ocr.IMAGE_EXT
@@ -24,8 +25,13 @@ BILL_RE = re.compile(r"^\s*(?:Bill\s+to|Billed\s+to|Customer|Buyer|Client|Пок
 TOTAL_RE = re.compile(r"^\s*Total\s*:\s*([-+]?[\d][\d\s.,]*?)\s*([A-Z]{3})\s*$", re.I | re.M)
 # "Amount due: 12 500,00 ₸", "Итого к оплате: 12 500,00 тг", "Grand total 45.00 USD"
 TOTAL_ALT_RE = re.compile(
-    r"^\s*(?:Grand\s+total|Total\s+due|Amount\s+due|Total|Итого(?:\s+к\s+оплате)?|Всего\s+к\s+оплате|К\s+оплате|Барлығы)"
+    r"^\s*(?:Grand\s+total|Total\s+due|Amount\s+due|Total|(?:Итого|Всего)(?:\s+(?:к\s+оплате|с\s+НДС))?|К\s+оплате|Барлығы)"
     r"\s*:?\s*([-+]?\d[\d\s\u00a0.,]*?)\s*(KZT|USD|EUR|RUB|GBP|CNY|₸|тг\.?|тенге|\$|€|₽)\s*$", re.I | re.M)
+# What the customer has to pay, after VAT, discounts and prepayments
+PAYABLE_RE = re.compile(r"\s*(?:grand|total\s+due|amount\s+due|(?:итого|всего)\s+(?:к\s+оплате|с\s+ндс)|к\s+оплате)", re.I)
+# Lines that may explain why two totals of one document differ
+STEP_RE = re.compile(r"^[^\S\n]*(?:в\s+т(?:ом|\.)\s*ч(?:исле|\.)\s*)?(?:ндс|ққс|vat|(?:sales\s+)?tax|налог|скидка|discount|аванс|"
+                     r"предоплата|prepa\w+|deposit|оплачено|(?:already\s+)?paid|доставка|shipping|delivery)\b([^\n]*)$", re.I | re.M)
 _CUR_SYM = {"₸": "KZT", "тг": "KZT", "тг.": "KZT", "тенге": "KZT", "$": "USD", "€": "EUR", "₽": "RUB"}
 
 
@@ -42,6 +48,46 @@ def _read_text(path: Path) -> str:
         return data.decode("utf-8-sig")
     except UnicodeDecodeError:
         return data.decode("cp1251", errors="replace")
+
+
+def _currency(m: re.Match) -> str:
+    return _CUR_SYM.get(m.group(2).lower(), m.group(2).upper())
+
+
+def find_total(text: str) -> tuple[re.Match | None, Decimal | None, str]:
+    """-> (total line, amount, problem). A document may print several totals (without VAT, with VAT, to pay). The amount
+    to pay wins, but only when printed VAT / discount / prepayment lines explain the difference; otherwise a second
+    total may be planted (e.g. invisible text in a PDF), and the document is left to a human."""
+    found = {m.end(): m for rx in (TOTAL_RE, TOTAL_ALT_RE) for m in rx.finditer(text)}
+    lines = [found[k] for k in sorted(found)]
+    lines = [m for m in lines if _currency(m) in KNOWN_CURRENCIES] or lines
+    if not lines:
+        return None, None, "no Total line found"
+    values = []
+    for m in lines:
+        try:
+            values.append((m, parse_amount(m.group(1))))
+        except ValueError as exc:
+            return m, None, f"bad total amount: {exc}"
+    payable = [v for v in values if PAYABLE_RE.match(v[0].group(0))]
+    best, amount = payable[-1] if payable else values[-1]
+    others = {v for _, v in values} - {amount}
+    if not others:
+        return best, amount, ""
+    problem = "different totals in one document: " + " / ".join(dict.fromkeys(" ".join(m.group(0).split()) for m in lines))
+    if len({v for _, v in payable}) > 1 or len({_currency(m) for m in lines}) > 1:
+        return best, None, problem
+    steps = []
+    for m in STEP_RE.finditer(text):
+        nums = re.findall(r"\d[\d\u00a0\u202f .,]*(?![\d%])", re.sub(r"\d+(?:[.,]\d+)?\s*%", " ", m.group(1)))
+        try:
+            steps.append(parse_amount(nums[-1].strip(" .,\u00a0\u202f")))
+        except (IndexError, ValueError):
+            continue
+    signed = {Decimal("0")}
+    for s in steps[:6]:
+        signed |= {x + s for x in signed} | {x - s for x in signed}
+    return (best, amount, "") if all(amount - o in signed for o in others) else (best, None, problem)
 
 
 def parse_documents(folder: Path, business_name: str | None = None) -> tuple[list[Document], list[QuarantineItem]]:
@@ -81,14 +127,9 @@ def parse_documents(folder: Path, business_name: str | None = None) -> tuple[lis
         if not text.strip():
             q.append(QuarantineItem(rel, "page 1", "no extractable text"))
             continue
-        tm = TOTAL_RE.search(text) or TOTAL_ALT_RE.search(text)
-        if not tm:
-            q.append(QuarantineItem(rel, "page 1", "no Total line found", text[:200]))
-            continue
-        try:
-            amount = parse_amount(tm.group(1))
-        except ValueError as exc:
-            q.append(QuarantineItem(rel, "page 1", f"bad total amount: {exc}", tm.group(0).strip()))
+        tm, amount, problem = find_total(text)
+        if problem:
+            q.append(QuarantineItem(rel, "page 1", problem, tm.group(0).strip() if tm else text[:200]))
             continue
         nm = NUM_RE.search(text) or NUM_ALT_RE.search(text)
         number = nm.group(2) if nm else p.stem
@@ -104,7 +145,7 @@ def parse_documents(folder: Path, business_name: str | None = None) -> tuple[lis
             locator = ocr_locator
         else:
             locator = "page 1" if p.suffix.lower() == ".pdf" else f"line {text[:tm.start()].count(chr(10)) + 1}"
-        pending.append(dict(number=number, kind=kind, day=day, amount=amount, cur=_CUR_SYM.get(tm.group(2).lower(), tm.group(2).upper()),
+        pending.append(dict(number=number, kind=kind, day=day, amount=amount, cur=_currency(tm),
                             vendor=vm.group(1) if vm else "", bill=bm.group(1) if bm else "",
                             ev=Evidence(rel, locator, quote), rel=rel))
     me = (business_name or _infer_business(pending)).strip().casefold()

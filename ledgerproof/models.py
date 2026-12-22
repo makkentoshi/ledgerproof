@@ -107,6 +107,7 @@ class Adjustment:
     currency: str
     reason: str
     evidence: Evidence
+    doubt: str = ""                 # why the wording is not a clear agreement; then a human decides
 
 
 @dataclass
@@ -125,6 +126,7 @@ class QuarantineItem:
     locator: str
     reason: str
     raw: str = ""
+    amount: Decimal | None = None   # signed amount of an unreadable statement row, when the parser could read it
 
 
 @dataclass

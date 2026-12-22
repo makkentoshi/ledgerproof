@@ -107,13 +107,15 @@ your folder ─► parsers (dirty CSV/XLSX/1C, PDF, .eml, FX) ─► determinist
 2. **Claude proposes, an isolated verifier disposes, Python keeps a hard veto** on amounts and on fabricated quotes.
 3. **Every conclusion carries evidence**: file + line/page + quoted text.
 4. **Honest, not smooth.** A broken statement row is not hidden to get a green `0.00`: the run reports
-   `GAP EXPLAINED BY QUARANTINED ROWS — human review needed`.
+   `GAP EXPLAINED BY QUARANTINED ROWS — human review needed`, also when two unread rows cancel each other out.
 5. **Human stays in the loop.** Emails are drafts; nothing is sent.
-6. **Works without an API key**, and offline replay cannot be faked: the trace key is a SHA-256 of the open
-   transactions, documents and email texts — edit one email and the replay refuses.
+6. **Works without an API key.** The offline replay is tied by SHA-256 to the ids, descriptions, amounts, parties and
+   email texts it was made from: edit one email and it refuses. Python re-checks amounts, dates and quotes on every
+   replay. The recording itself is not signed, so trust the ones shipped here, not a file from a stranger.
 7. **Data minimisation and honest coverage.** Python resolves about three quarters of all transactions at 0 tokens; Claude only
    sees the open lines and documents plus the month's emails, with personal data masked (~8–10k tokens per month); everything still unexplained is routed to a human and is never
-   counted as "automated". In offline mode nothing leaves the machine.
+   counted as "automated". In offline mode (`--offline`, or `LEDGERPROOF_OFFLINE=1`) none of your data
+   leaves the machine; the web page itself still loads its fonts from Google.
 
 ## Why AI-native — and why now
 
@@ -122,7 +124,7 @@ LedgerProof is not "a chatbot for bookkeeping". It is built the way agents shoul
 | Principle | What it means here |
 |---|---|
 | **Code for the deterministic 2/3, a model for the messy 1/3** | Exact, FX, split, discount and duplicate matching is Python `Decimal` at 0 tokens. Claude only sees what rules cannot settle — a payer who is the customer's wife, a Payoneer descriptor, a discount agreed in an email thread — about 8–10k tokens per month. |
-| **Propose → verify → veto** | One model call proposes with verbatim quotes, a separate isolated call verifies without seeing the reasoning, and Python can override both (amounts, direction, dates, quotes scoped to the link, counterparty's own email address). |
+| **Propose → verify → veto** | One model call proposes with verbatim quotes, a separate isolated call verifies without seeing the reasoning, and Python can override both (amounts, direction, dates, quotes scoped to the link, counterparty's own email domain; a From header can be forged, so an email is supporting evidence, not proof). |
 | **Untrusted inputs by default** | Bank lines, PDFs and emails are written by third parties. Text addressed to an AI is data, never an instruction; attacks are part of the eval set, not a promise in a slide. |
 | **Calibrated, not smooth** | Nothing unexplained is counted as "automated": every month reports Python-resolved / Claude-linked / routed-to-a-human, and quarantined rows are shown before the balance. |
 | **Agent-to-agent ready** | Ships as an MCP server (`close_month`, `explain_transaction`, `list_issues`, `list_drafts`) and a Claude Code skill, plus [`AGENTS.md`](AGENTS.md) for reviewing agents. Any MCP-capable assistant can close a month and explain it — while the money logic stays in code. |
@@ -201,8 +203,9 @@ LedgerProof eval --all · mode offline (cached verified traces)
   verifier is told the sources are untrusted, and even an `accept` is overridden by the Python veto when amounts
   don't reconcile, money direction or dates don't fit, quotes aren't verbatim in this link's sources, or the bank line
   names someone else and no cited email comes from the counterparty's own address. Covered by `tests/test_adversarial.py`.
-- **Forged discounts are ignored.** An amount change in an email applies only if the sender's address (not the free-text
-  display name) belongs to the document's counterparty and the new amount is lower; otherwise it becomes an issue for the human (`tests/test_engine_guards.py`).
+- **Forged discounts are ignored.** An amount change in an email applies only if it comes from the
+  counterparty's own domain (or, for a person, a mailbox with the full name), states a finished change and lowers the
+  amount. A request, a refusal or "up to" becomes an issue for the human (`tests/test_wrong_answers.py`).
 - **Anti-over-reliance UI.** Every verdict is shown next to the raw source lines (CSV row, PDF text, email snippet);
   rejects and quarantined rows are listed first, not buried.
 - **Personal data is masked locally.** With an API key, names, IIN/BIN, accounts, cards, phones and personal mailboxes
@@ -263,14 +266,14 @@ The same months were recorded live twice with identical outcomes; the recorded t
 
 - Synthetic datasets (no real personal data); results on real statements will be lower than 100 %.
 - OCR of scans uses Claude vision (cached for offline); with no key and no cache a scan is quarantined, not guessed.
-  Local OCR (Tesseract) is an optional fallback; fiscal-receipt QR codes and ЭСФ XML are the next authoritative sources.
+  Local OCR (Tesseract) is an optional fallback; fiscal-receipt QR codes are the next authoritative source.
 - Many-to-one agent links are not supported (the deterministic engine handles splits and grouped payments).
 - Claude Code / Claude Desktop integration is local (MCP over stdio); there is no hosted service by design.
 
 ## Roadmap (next, in order)
 
 1. **Authoritative sources before OCR:** fiscal-receipt values (sum, date, time, РНМ, ФП — the key Kaspi's and other
-   OFDs use to verify a receipt) and ЭСФ e-invoice XML exports, so most documents never need OCR at all.
+   OFDs use to verify a receipt), so most receipts never need OCR at all. ESF and AVR are already read.
 2. **Local OCR second opinion:** PaddleOCR PP-OCRv5 `cyrillic` (its dictionary covers all Kazakh letters ә ғ қ ң ө ұ ү
    һ і) or Tesseract `kaz`/`rus`, cross-checked against the vision transcription before a total can be used.
 3. **Marketplace payouts:** the same propose → verify → veto pattern for Kaspi marketplace payout reports (orders,

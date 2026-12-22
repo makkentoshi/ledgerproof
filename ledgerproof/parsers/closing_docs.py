@@ -97,7 +97,7 @@ def _parse_xml_doc(el: ET.Element, kind: str, rel: str, n: int, reg: str, status
     total = _text(body, total_tag)
     if not total:
         raise ValueError(f"no {total_tag} in the document")
-    amount = parse_amount(total)
+    amount = parse_amount(total, machine=True)
     currency = normalize_currency(_text(body, "currencyCode")) or "KZT"
     if currency not in KNOWN_CURRENCIES:
         raise ValueError(f"unknown currency {currency!r}")
