@@ -16,7 +16,7 @@ discrepancies, missing documents, ready-to-use output files.
   verified agent trace (`sample_data/*/cached_trace.json`), clearly labelled `[OFFLINE / CACHED TRACE]`.
 - **Dirty input never crashes the run.** Bad rows/files go to the quarantine log with a reason.
 - Inputs are never modified; outputs go to a new run folder.
-- Model: `claude-opus-5-5` (proposer), verifier the same model in a separate request. Python 3.11+.
+- Model: `claude-opus-5-5` by default (proposer), verifier the same model in a separate request; model and effort are set only in `ledgerproof/llm.py`. Python 3.11+.
 
 ## Layout
 - `ledgerproof/models.py` — dataclasses shared by every module (do not change field names casually).

@@ -63,6 +63,9 @@ python -m ledgerproof eval --all         # scores every dataset against ground t
 > balance, 2 = no readable transactions.
 
 
+Another model: `LEDGERPROOF_MODEL=claude-sonnet-5-6` or `claude-opus-5-6` (the latter needs 30-day data retention on your Anthropic account);
+`python scripts/benchmark_models.py` compares them, by default on recorded answers without network or cost.
+
 Also: `python -m pytest -q` (tests) · `streamlit run app.py` (web UI, EN / RU / KZ) ·
 `claude mcp add ledgerproof -- python -m ledgerproof.mcp_server` (use it from Claude Code / Claude Desktop;
 activate the venv first — `.mcp.json` calls plain `python`).

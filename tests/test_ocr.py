@@ -133,7 +133,7 @@ def test_image_files_are_read_not_ignored(offline, tmp_path, monkeypatch):
 
     # live path, mocked: the transcription becomes a Document, and a normal run never writes the cache
     monkeypatch.setattr(ocr, "_live_allowed", lambda: True)
-    monkeypatch.setattr(ocr, "_call_claude", lambda _p: (_extraction(), {"model": ocr.MODEL, "usage": {}}))
+    monkeypatch.setattr(ocr, "_call_claude", lambda _p: (_extraction(), {"model": "claude-opus-5-5", "usage": {}}))
     docs, q = parse_documents(inv)
     assert [d.id for d in docs] == ["QP-2210"] and docs[0].amount == Decimal("245000.00")
     assert not (tmp_path / "m" / ocr.CACHE_NAME).exists()

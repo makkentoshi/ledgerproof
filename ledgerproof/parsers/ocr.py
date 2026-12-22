@@ -26,10 +26,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from .. import llm
 from ..models import Evidence, QuarantineItem
 from .common import KNOWN_CURRENCIES, normalize_currency, parse_amount, parse_date
 
-MODEL = "claude-opus-5-5"
 CACHE_NAME = "ocr_cache.json"
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff", ".heic"}
 MAX_FILE_BYTES = 15 * 1024 * 1024
@@ -165,18 +165,18 @@ def _call_claude(path: Path) -> tuple[ScanExtraction | None, dict]:
     client = anthropic.Anthropic(default_headers=headers or None)
     block = _pdf_block(path) if path.suffix.lower() == ".pdf" else _image_block(path)
     resp = client.beta.messages.parse(
-        model=MODEL, max_tokens=8000, system=OCR_SYSTEM,
-        output_config={"effort": "medium"},
+        model=llm.model(), max_tokens=16000, system=OCR_SYSTEM,
+        output_config={"effort": llm.effort("ocr")},
         betas=["server-side-fallback-2026-07-01"], fallbacks="default",
         messages=[{"role": "user", "content": [block, {"type": "text", "text": USER_PROMPT}]}],
         output_format=ScanExtraction)
     u = getattr(resp, "usage", None)
-    meta = {"model": getattr(resp, "model", MODEL) or MODEL,
+    meta = {"model": getattr(resp, "model", "") or llm.model(),
             "usage": {"input_tokens": int(getattr(u, "input_tokens", 0) or 0),
                       "output_tokens": int(getattr(u, "output_tokens", 0) or 0)}}
-    if resp.stop_reason == "refusal" or resp.parsed_output is None:
+    if resp.stop_reason == "refusal":
         return None, meta
-    return resp.parsed_output, meta
+    return llm.result_of(resp), meta
 
 
 def _tesseract_text(path: Path) -> str | None:
@@ -321,7 +321,7 @@ def extract_document(path: Path, rel: str | None = None, cache_path: Path | None
         try:
             ex, meta = _call_claude(path)
         except Exception as exc:  # noqa: BLE001 - API/network problems must not break the close
-            ex, meta = None, {"error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+            ex, meta = None, {"error": llm.explain(exc)}
         if ex is not None:
             if _record_enabled():
                 _save_cache(cache_path, key, {"file": rel, "engine": "claude-vision", "extraction": ex.model_dump(),
@@ -335,7 +335,7 @@ def extract_document(path: Path, rel: str | None = None, cache_path: Path | None
     text = _tesseract_text(path)
     if text and text.strip():
         return text, LOCATOR_TESSERACT
-    return QuarantineItem(rel, "page 1", reason[:200])
+    return QuarantineItem(rel, "page 1", reason[:400])
 
 
 def ocr_usage(cache_path: Path) -> dict:
