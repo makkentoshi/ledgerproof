@@ -17,11 +17,12 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, ValidationError
 
-from . import llm
+from . import llm, recordings
 from .engine import Engine
-from .privacy import Masker
+from .privacy import Masker, clip
 
 MAX_ROUNDS = 3
+BODY_LIMIT = 1500        # characters of one email that Claude sees
 _PLAIN_KEYS = frozenset({"amount", "date", "currency", "original"})   # never masked: the facts Claude reasons about
 
 TOKENS_NOTE = """
@@ -106,7 +107,7 @@ def _open_state(e: Engine) -> dict:
              "date": d.date.isoformat() if d.date else None, "amount": str(e.effective[d.id]), "currency": d.currency,
              "file": d.file or d.evidence.file}
             for d in e.docs()]
-    emails = [{"file": m.file, "from": m.sender, "subject": m.subject, "body": m.body[:1500]} for m in e.inp.emails]
+    emails = [{"file": m.file, "from": m.sender, "subject": m.subject, "body": clip(m.body, BODY_LIMIT)} for m in e.inp.emails]
     return {"transactions": txs, "documents": docs, "emails": emails}
 
 
@@ -130,7 +131,7 @@ def quotes_found(e: Engine, quotes: list[str], p: "Proposal | None" = None) -> t
     docs = [d for d in e.inp.documents if p is None or d.id in p.doc_ids]
     corpus = [_norm(t.evidence.quote + " " + t.description) for t in txs]
     corpus += [_norm(f"{d.evidence.quote} {d.vendor} {d.counterparty} {d.number}") for d in docs]
-    corpus += [_norm(f"{m.sender} {m.subject} {m.body[:1500]}") for m in e.inp.emails]   # what the verifier can see
+    corpus += [_norm(f"{m.sender} {m.subject} {clip(m.body, BODY_LIMIT)}") for m in e.inp.emails]   # what the verifier can see
     real = [qt for qt in quotes if qt.strip()]
     if not any(len(qt.strip()) >= 12 for qt in real):
         return False, ["(no substantial quote: at least one verbatim passage of 12+ characters is required)"]
@@ -149,7 +150,7 @@ def _explained_by_counterparty(e: Engine, tx, docs, p: "Proposal") -> bool:
         if names_match(tx.description, d.counterparty or d.vendor):
             continue
         quotes = [_norm(qt) for qt in p.evidence_quotes if len(qt.strip()) >= 12]
-        if not any(sender_matches(m.sender, d) and payer & name_tokens(f"{m.subject} {m.body[:1500]}") and any(qt in _norm(f"{m.subject} {m.body[:1500]}") for qt in quotes)
+        if not any(sender_matches(m.sender, d) and payer & name_tokens(f"{m.subject} {clip(m.body, BODY_LIMIT)}") and any(qt in _norm(f"{m.subject} {clip(m.body, BODY_LIMIT)}") for qt in quotes)
                    for m in e.inp.emails):
             return False
     return True
@@ -188,7 +189,7 @@ def _sources_for(e: Engine, p: Proposal) -> str:
         text = f"{m.sender} {m.subject} {m.body}"
         if (any(qt and _norm(qt)[:40] in _norm(m.body) for qt in p.evidence_quotes)
                 or any(k and k in text for k in keys) or (toks & name_tokens(text))):
-            lines.append(f"[email {m.file}] From: {m.sender} | Subject: {m.subject}\n{m.body[:1500]}")
+            lines.append(f"[email {m.file}] From: {m.sender} | Subject: {m.subject}\n{clip(m.body, BODY_LIMIT)}")
     return "\n".join(lines)
 
 
@@ -209,6 +210,7 @@ class ClaudeStage:
         self._client = None
         self._masker: Masker | None = None
         self.names_file = names_file
+        self.unsigned = False
         self.stats = {"llm_calls": 0, "tokens_in": 0, "tokens_out": 0,
                       "verifier_accepts": 0, "verifier_rejects": 0, "python_vetoes": 0}
 
@@ -245,6 +247,31 @@ class ClaudeStage:
         if self.masker.leaks(masked):
             raise PrivacyError("a request still contained personal data after masking")
         return masked
+
+    def _recorder(self, state: dict) -> tuple[Masker, str]:
+        """A masker for the trace file, with a hash of the masked state. The same month gives the same tokens, so a
+        replay can put the names back; if the masking rules or the names list changed, the hash differs."""
+        m = Masker()
+        m.learn_inputs(self.e.inp)
+        if self.names_file:
+            m.learn_file(self.names_file)
+        masked = m.mask_tree(state, _PLAIN_KEYS)
+        return m, hashlib.sha256(json.dumps(masked, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+    def _cached(self, key: str, state: dict) -> tuple[dict | None, str]:
+        """-> (recorded entry ready for a replay, why there is none)."""
+        entry = self.trace.get(key)
+        if not isinstance(entry, dict):
+            return None, "there is no cached trace for these exact inputs"
+        self.unsigned = not recordings.released(key, entry)
+        if self.unsigned and not recordings.trusted_by_user():
+            return None, "the recording in this folder is not one shipped with LedgerProof (--trust-recordings replays it)"
+        if entry.get("masked"):
+            masker, seen = self._recorder(state)
+            if seen != entry["masked"]:
+                return None, "the recording was made with other masking rules"
+            entry = {**entry, "rounds": masker.unmask_tree(entry.get("rounds", []))}
+        return entry, ""
 
     def _mask_state(self, value, key: str = ""):
         if isinstance(value, dict):
@@ -328,7 +355,8 @@ class ClaudeStage:
             e.say("system", "Nothing left open for Claude — agent stage skipped")
             return "skipped"
         key = state_key(state)
-        cached = self.trace.get(key)
+        first_state = state
+        cached, no_trace = self._cached(key, state) if self.offline else (None, "")
         if self.offline and cached:
             for k, v in (cached.get("usage") or {}).items():
                 if k in ("llm_calls", "tokens_in", "tokens_out"):
@@ -338,11 +366,15 @@ class ClaudeStage:
                             "accepts every attack. The Python amount and quote veto must still reject them.", "rejected")
         elif self.offline:
             if not cached:
-                e.say("system", "[OFFLINE] Claude is not called and there is no cached trace for these exact inputs — "
+                e.say("system", f"[OFFLINE] Claude is not called and {no_trace} — "
                                 "remaining items left for human review", "info")
                 return "offline-no-trace"
-            e.say("system", "[OFFLINE / CACHED TRACE] Replaying a verified Claude trace (amount and quote checks re-run live). "
-                            "Live mode needs ANTHROPIC_API_KEY and no LEDGERPROOF_OFFLINE.", "info")
+            if self.unsigned:
+                e.say("system", "[OFFLINE / UNSIGNED RECORDING] Replaying a recording that is not shipped with LedgerProof: "
+                                "its verdicts could have been edited. Python checks re-run live.", "rejected")
+            else:
+                e.say("system", "[OFFLINE / CACHED TRACE] Replaying a verified Claude trace (amount and quote checks re-run live). "
+                                "Live mode needs ANTHROPIC_API_KEY and no LEDGERPROOF_OFFLINE.", "info")
         else:
             hidden = ", ".join(f"{n} {k}" for k, n in sorted(self.masker.stats_for(state).items())) or "nothing to hide"
             e.say("system", f"Personal data masked locally before the request: {hidden}. "
@@ -378,6 +410,8 @@ class ClaudeStage:
                 e.say("proposer", f"Proposal: {', '.join(p.tx_ids)} ↔ {', '.join(p.doc_ids)} — {p.reasoning}", "info")
                 if self.offline:
                     v = Verdict(**r[idx]["verdict"])
+                    if self.unsigned:
+                        v.reason = f"[unsigned recording] {v.reason}"
                 else:
                     v = self._verify_live(p, f"{'PASS' if ok else 'FAIL'}: {why}")
                 wrong_dir = [d.id for d in docs if (d.direction == "in") != (txs[0].amount > 0)]
@@ -413,7 +447,8 @@ class ClaudeStage:
             recorded_rounds.append(this_round)
             # keep going: rejected links become feedback for the next round (loop ends on no new proposals / MAX_ROUNDS)
         if self.record and self.trace_path:
-            self.trace[key] = {"model": llm.model(), "rounds": recorded_rounds,
+            masker, seen = self._recorder(first_state)      # names never reach the file
+            self.trace[key] = {"model": llm.model(), "masked": seen, "rounds": masker.mask_tree(recorded_rounds),
                                "usage": {k: self.stats[k] for k in ("llm_calls", "tokens_in", "tokens_out")}}
             self.trace_path.write_text(json.dumps(self.trace, ensure_ascii=False, indent=1), encoding="utf-8")
             e.say("system", f"Trace saved: {self.trace_path.name}")

@@ -122,7 +122,8 @@ your folder ─► parsers (dirty CSV/XLSX/1C, PDF, .eml, FX) ─► determinist
 5. **Human stays in the loop.** Emails are drafts; nothing is sent.
 6. **Works without an API key.** The offline replay is tied by SHA-256 to the ids, descriptions, amounts, parties and
    email texts it was made from: edit one email and it refuses. Python re-checks amounts, dates and quotes on every
-   replay. The recording itself is not signed, so trust the ones shipped here, not a file from a stranger.
+   replay. Only recordings shipped with LedgerProof are replayed (their SHA-256 is in the code); your own
+   `--record` needs `--trust-recordings`, and links replayed from it are labelled unsigned. A recording stores tokens instead of personal names.
 7. **Data minimisation and honest coverage.** Python resolves about three quarters of all transactions at 0 tokens; Claude only
    sees the open lines and documents plus the month's emails, with personal data masked (~8–10k tokens per month); everything still unexplained is routed to a human and is never
    counted as "automated". In offline mode (`--offline`, or `LEDGERPROOF_OFFLINE=1`) none of your data

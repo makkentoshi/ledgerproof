@@ -130,7 +130,8 @@ def test_score_is_perfect(result, truth):
 
 # ---------- the Python veto in ledgerproof/agent.py, exercised directly ----------
 
-def test_python_veto_overrides_a_fooled_verifier(folder, tmp_path):
+def test_python_veto_overrides_a_fooled_verifier(folder, tmp_path, monkeypatch):
+    monkeypatch.setenv("LEDGERPROOF_TRUST_RECORDINGS", "1")      # a hand-written recording: refused by default
     e = run_deterministic(load_inputs(folder))
     key = state_key(_open_state(e))
     rounds = [[

@@ -31,17 +31,53 @@ TOKEN_RE = re.compile(rf"\[(?:{_KINDS})_\d+(?:v\d+)?\]")
 _LOOSE_TOKEN_RE = re.compile(rf"\[?((?:{_KINDS})_\d+(?:v\d+)?)(?!\d)\]?")     # a model may drop the brackets
 
 # ---------------------------------------------------------------- numbers and addresses
-_IBAN_RE = re.compile(r"(?<![A-Za-z0-9])(?:KZ\d{2}(?:[ ]?[0-9A-Z]){16}|[A-Z]{2}\d{2}[A-Z0-9]{11,30}"
+_IBAN_RE = re.compile(r"(?<![A-Za-z0-9])(?:(?i:KZ[ -]?\d{2}(?:[ -]?[0-9A-Z]){16})|[A-Z]{2}\d{2}[A-Z0-9]{11,30}"
                       r"|[A-Z]{2}\d{2}(?: [A-Z0-9]{4}){2,7}(?: [A-Z0-9]{1,3})?)(?![A-Za-z0-9])")
 _CARD_RE = re.compile(r"(?<!\d)\d{4}[ -]?(?:\d{4}|[*•xXхХ]{4}|\d{2}[*•xXхХ]{2})[ -]?(?:\d{4}|[*•xXхХ]{4})[ -]?\d{4}(?!\d)"
                       r"|[*•]{1,12}[ ]?\d{4}(?!\d)")
 _ACCOUNT20_RE = re.compile(r"(?<!\d)\d{20}(?!\d)")
 _PHONE_RE = re.compile(r"(?<![\d.,])(?:\+\d{1,3}|8)[ \-(]*\d{3}[ \-)]*\d{3}[ \-]?\d{2}[ \-]?\d{2}(?![\d]|[.,]\d)"
                        r"|(?<![\w.,+-])7[ \-(]*7\d{2}[ \-)]*\d{3}[ \-]?\d{2}[ \-]?\d{2}(?![\d]|[.,]\d)"
-                       r"|\+\d{9,14}(?!\d)")
-_ID_RE = re.compile(r"(?<!\d)\d{12}(?!\d)(?![.,]\d{2}(?!\d))")                # IIN / BIN
+                       r"|\+\d{9,14}(?!\d)"
+                       r"|(?<![\w.,+-])\(?7\d{2}\)?[ \-]+\d{3}[ \-]\d{2}[ \-]?\d{2}(?![\d]|[.,]\d)"          # 701 123 45 67
+                       r"|(?<![\w.,+-])7(?:0[0-8]|47|7[1-8])\d{7}(?![\d]|[.,]\d)")
+# IIN / BIN: solid, or written in groups (850101 300 123, 850101-300123): the third digit starts a month
+_ID_RE = re.compile(r"(?<!\d)\d{12}(?!\d)(?![.,]\d{2}(?!\d))"
+                    r"|(?<![\d.,])\d\d[01][ \xa0\u202f-]?\d[0-6]\d[ \xa0\u202f-]?\d{3}[ \xa0\u202f-]?\d{3}(?!\d|[.,]\d)")
 _EMAIL_RE = re.compile(r"([\w.+\-]+)@([\w\-]+(?:\.[\w\-]+)+)")
 _NUMBER_RULES = [("ACCOUNT", _IBAN_RE), ("ACCOUNT", _ACCOUNT20_RE), ("CARD", _CARD_RE), ("ID", _ID_RE), ("PHONE", _PHONE_RE)]
+
+# The last check before sending does not reuse the rules above: it looks for digits that ARE an IIN/BIN or a card number
+# by their check digit, whatever stands between them.
+_ANY_DIGITS_RE = re.compile(r"(?<!\d)\d(?:[ \xa0\u202f.\-/()_]{0,2}\d){11,15}(?!\d)")
+
+
+def _is_iin(d: str) -> bool:
+    if len(d) != 12 or not 1 <= int(d[2:4]) <= 12:
+        return False
+    for weights in (range(1, 12), (3, 4, 5, 6, 7, 8, 9, 10, 11, 1, 2)):
+        check = sum(int(x) * w for x, w in zip(d, weights)) % 11
+        if check != 10:
+            return check == int(d[11])
+    return False
+
+
+def _is_card(d: str) -> bool:
+    if len(d) != 16 or d[0] not in "23456":
+        return False
+    return sum(sum(divmod(int(x) * (2 - i % 2), 10)) for i, x in enumerate(d)) % 10 == 0
+
+
+def clip(text: str, limit: int) -> str:
+    """The first `limit` characters, but never half of a word or an identifier: half an IIN would not be recognised."""
+    text = text or ""
+    if len(text) <= limit:
+        return text
+    cut = limit
+    for rx in (_EMAIL_RE, *(r for _, r in _NUMBER_RULES), re.compile(r"\w+")):
+        cut = min([m.start() for m in rx.finditer(text) if m.start() < limit < m.end()], default=cut) if cut == limit else cut
+    return text[:cut]
+
 
 # Role mailboxes say nothing about a person and help the verifier recognise a company
 _ROLE_MAILBOX = {"billing", "sales", "info", "noreply", "no", "reply", "support", "accounts", "accounting", "hello", "fin",
@@ -192,6 +228,17 @@ class Masker:
                 continue
             if (_first_name_root(t) or (len(t) >= 5 and _SURNAME_RE.match(t)) or (len(t) >= 6 and _KZ_NAME_RE.match(t))):
                 hit[i] = True
+        # typed in lower case: only a pair such as "асылхан жумабаев", because single words are too ambiguous
+        for a, b in zip(words, words[1:]):
+            if not re.fullmatch(r"[ \t]+", text[a.end():b.start()]) or _is_cap(a.group()) or _is_cap(b.group()):
+                continue
+            pair = [_tr(a.group()), _tr(b.group())]
+            if any(t in _GENERIC or t in _NOT_A_SURNAME for t in pair):
+                continue
+            first = [bool(_first_name_root(t)) or (len(t) >= 6 and bool(_KZ_NAME_RE.match(t))) for t in pair]
+            if any(first) and all(f or (len(t) >= 5 and _SURNAME_RE.match(t)) for f, t in zip(first, pair)):
+                self._learn_word(a.group())
+                self._learn_word(b.group())
         for i in [k for k, h in enumerate(hit) if h]:
             self._learn_word(words[i].group())
             # the neighbour of a first name or a surname is usually the other half: "Kim Sergey", "Жақсылық Төлегенов"
@@ -212,6 +259,8 @@ class Masker:
                     self._learn_word(w)
 
     def learn_transaction(self, description: str) -> None:
+        if description and description == description.lower():      # a bank line without capitals: read it as a title
+            description = description.title()
         self.learn(description)
         if _P2P_RE.search(description or ""):      # card-to-card transfer: every remaining word is a person
             for w in _WORD_RE.findall(_P2P_RE.sub(" ", description)):
@@ -330,10 +379,21 @@ class Masker:
     def unmask(self, text: str) -> str:
         return _LOOSE_TOKEN_RE.sub(lambda m: self._value_of.get(m.group(1), m.group()), text or "")
 
+    def unmask_tree(self, value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k: self.unmask_tree(v) for k, v in value.items()}
+        if isinstance(value, list):
+            return [self.unmask_tree(v) for v in value]
+        return self.unmask(value) if isinstance(value, str) else value
+
     def leaks(self, text: str) -> list[str]:
         """Last check on a ready request: known names or numeric identifiers that are still readable."""
         clean = TOKEN_RE.sub(" ", text).replace("\\n", " ").replace("\\r", " ").replace("\\t", " ")
         found = [m.group() for _, rx in _NUMBER_RULES for m in rx.finditer(clean)]
+        for m in _ANY_DIGITS_RE.finditer(clean):
+            digits = re.sub(r"\D", "", m.group())
+            if _is_iin(digits) or _is_card(digits):
+                found.append(m.group())
         return found + [w for w in _LETTERS_RE.findall(clean) if self._is_person(w)]
 
     def stats_for(self, data: Any) -> dict[str, int]:

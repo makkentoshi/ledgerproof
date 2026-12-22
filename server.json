@@ -13,7 +13,7 @@
     {
       "registryType": "mcpb",
       "identifier": "https://github.com/makkentoshi/ledgerproof/releases/download/v0.2.0/ledgerproof-0.2.0.mcpb",
-      "fileSha256": "120df730a7b4e1a1f8c77d0a25b95f5fe29c540aad7a8a81b5a631dc36c89fe3",
+      "fileSha256": "a1223f34d979807a449c04443e41167d1352dcfb865cd9b64fdd6656c5caab4a",
       "transport": {
         "type": "stdio"
       }

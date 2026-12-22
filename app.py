@@ -19,6 +19,7 @@ if (ROOT / "ledgerproof").is_dir() and str(ROOT) not in sys.path:      # a sourc
     sys.path.insert(0, str(ROOT))
 
 from ledgerproof.agent import has_credentials  # noqa: E402
+from ledgerproof.privacy import NAMES_FILE  # noqa: E402
 from ledgerproof.cli import close_month, load_dotenv  # noqa: E402
 from ledgerproof.exporters import export_all  # noqa: E402
 from ledgerproof.exporters._common import COVERAGE_LABELS  # noqa: E402
@@ -301,6 +302,8 @@ def _classify_into(src_name: str, data: bytes, root: Path, seen: dict) -> None:
             seen.setdefault("statements", []).append(base)
             seen.setdefault("statement", base)
             (root / base).write_bytes(data)
+    elif base.lower() == NAMES_FILE:              # the user's own list of names to hide, not a document
+        (root / NAMES_FILE).write_bytes(data)
     elif base in ("ocr_cache.json", "cached_trace.json", "redteam_trace.json"):
         (root / base).write_bytes(data)   # recorded OCR / Claude traces make an uploaded sample replay offline
     elif low.endswith((".pdf", ".txt", ".png", ".jpg", ".jpeg", ".webp", ".tif", ".tiff")):  # scans go to OCR

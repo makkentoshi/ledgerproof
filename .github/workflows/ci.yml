@@ -32,6 +32,7 @@ jobs:
       - name: Unit, security and UI tests
         run: python -m pytest -q
       - name: Eval gate (fails on any precision/recall/invariant/attack regression)
+        shell: bash        # bash with pipefail: a failed eval must fail the job, not only its output
         run: python -m ledgerproof eval --all | tee eval.txt
       - name: Close the sample month offline
         run: python -m ledgerproof run sample_data/november_close --out out/ci_november --offline

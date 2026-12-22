@@ -26,7 +26,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from .. import llm
+from .. import llm, recordings
 from ..models import Evidence, QuarantineItem
 from .common import KNOWN_CURRENCIES, normalize_currency, parse_amount, parse_date
 
@@ -38,6 +38,8 @@ MAX_EDGE = 2000                     # px, long edge sent to the model
 LOCATOR_CLAUDE = "page 1 (OCR: Claude vision)"
 LOCATOR_TESSERACT = "page 1 (OCR: tesseract)"
 NO_OCR_REASON = "scanned document: no OCR available offline (set ANTHROPIC_API_KEY)"
+FOREIGN_REASON = ("scanned document: the recorded transcription in this folder is not one shipped with LedgerProof "
+                  "(--trust-recordings uses it)")
 NOT_SENT_REASON = ("scanned document: not sent to Claude, a picture cannot be masked "
                    "(allow with --send-scans, or add the document as a text PDF)")
 
@@ -312,7 +314,8 @@ def extract_document(path: Path, rel: str | None = None, cache_path: Path | None
                                                f"{type(exc).__name__}"[:200])
     key = file_key(data)
     hit = load_cache(cache_path).get(key)
-    if hit and isinstance(hit.get("extraction"), dict):
+    foreign = bool(hit) and not recordings.released(key, hit) and not recordings.trusted_by_user()
+    if hit and not foreign and isinstance(hit.get("extraction"), dict):
         try:
             return to_pending(ScanExtraction.model_validate(hit["extraction"]), rel)
         except ValueError:
@@ -332,6 +335,8 @@ def extract_document(path: Path, rel: str | None = None, cache_path: Path | None
         reason = f"scanned document: OCR call failed ({meta['error']})"
     else:
         reason = NOT_SENT_REASON if _live_possible() else NO_OCR_REASON
+        if foreign:
+            reason = FOREIGN_REASON
     text = _tesseract_text(path)
     if text and text.strip():
         return text, LOCATOR_TESSERACT

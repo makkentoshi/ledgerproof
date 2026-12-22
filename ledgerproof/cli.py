@@ -22,26 +22,29 @@ DEFAULT_SAMPLE = SAMPLES / "november_close"
 
 
 def close_month(folder: Path, offline: bool = False, record: bool = False, quiet: bool = False,
-                trace: Path | None = None, send_scans: bool = False) -> CloseResult:
-    """send_scans: allow unmasked pictures of scanned documents to go to Claude vision (text is always masked)."""
+                trace: Path | None = None, send_scans: bool = False, trust_recordings: bool = False) -> CloseResult:
+    """trust_recordings: replay recorded answers that were not shipped with LedgerProof (labelled as unsigned).
+    send_scans: allow unmasked pictures of scanned documents to go to Claude vision (text is always masked)."""
     import os
-    prev = {k: os.environ.get(k) for k in ("LEDGERPROOF_OFFLINE", "LEDGERPROOF_SEND_SCANS")}
+    prev = {k: os.environ.get(k) for k in ("LEDGERPROOF_OFFLINE", "LEDGERPROOF_SEND_SCANS", "LEDGERPROOF_TRUST_RECORDINGS")}
     if offline:   # OCR of scans must not call the API either: cache hit or honest quarantine
         os.environ["LEDGERPROOF_OFFLINE"] = "1"
     if send_scans:
         os.environ["LEDGERPROOF_SEND_SCANS"] = "1"
+    if trust_recordings:
+        os.environ["LEDGERPROOF_TRUST_RECORDINGS"] = "1"
     try:
         inputs = load_inputs(folder)
+        e = run_deterministic(inputs)
+        stage = ClaudeStage(e, Path(trace) if trace else folder / "cached_trace.json", force_offline=offline, record=record,
+                            names_file=folder / NAMES_FILE)
+        stage.outcome = stage.run()
     finally:   # long-lived UI/MCP processes: one offline run must not make later live runs offline
         for k, v in prev.items():
             if v is None:
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
-    e = run_deterministic(inputs)
-    stage = ClaudeStage(e, Path(trace) if trace else folder / "cached_trace.json", force_offline=offline, record=record,
-                        names_file=folder / NAMES_FILE)
-    stage.outcome = stage.run()
     result = build_result(e, "offline" if stage.offline else "live")
     result.usage = usage_of(result, stage)
     _add_ocr_tokens(result, folder)
@@ -111,7 +114,7 @@ def cmd_run(a) -> int:
     mode = "OFFLINE / CACHED TRACE" if (a.offline or not has_credentials()) else "LIVE (Claude)"
     print(f"LedgerProof · mode: {mode}\n")
     result = close_month(folder, a.offline, a.record, trace=Path(folder, a.trace) if a.trace else None,
-                         send_scans=a.send_scans)
+                         send_scans=a.send_scans, trust_recordings=a.trust_recordings)
     paths = export_all(result, out)
     label = {"verified": "VERIFIED", "explained": "GAP EXPLAINED BY QUARANTINED ROWS — human review needed",
              "not_checkable": "NOT CHECKABLE (statement has no opening/closing balance)", "fail": "FAIL"}[result.balance_state]
@@ -306,6 +309,8 @@ def main(argv=None) -> int:
     r.add_argument("--send-scans", action="store_true",
                    help="allow sending scanned pictures to Claude for OCR; pictures cannot be masked (text always is)")
     r.add_argument("--record", action="store_true", help="live mode: save the verified trace for offline replay")
+    r.add_argument("--trust-recordings", action="store_true",
+                   help="offline: replay answers you recorded yourself; never use it on a folder from someone else")
     r.add_argument("--trace", help="replay another trace file in the folder, e.g. redteam_trace.json")
     pv = sub.add_parser("preview", help="print the masked data Claude would receive, without sending anything")
     pv.add_argument("folder", nargs="?", default=str(DEFAULT_SAMPLE))
